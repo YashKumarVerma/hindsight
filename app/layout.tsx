@@ -42,7 +42,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
             <Sidebar collapsible="icon">
               <SidebarHeader>
                 <div className="flex items-center">
-                  <Link href="/dashboard" className="flex h-8 min-w-0 flex-1 items-center gap-2 overflow-hidden px-2 font-semibold group-data-[collapsible=icon]:px-1.5">
+                  <Link href="/conversations" className="flex h-8 min-w-0 flex-1 items-center gap-2 overflow-hidden px-2 font-semibold group-data-[collapsible=icon]:px-1.5">
                     <MessagesSquare className="size-4 shrink-0" />
                     <span className="truncate group-data-[collapsible=icon]:hidden">Hindsight</span>
                   </Link>

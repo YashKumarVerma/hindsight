@@ -2,11 +2,10 @@
 
 import Link from "next/link"
 import { usePathname } from "next/navigation"
-import { Activity, History, LayoutDashboard, MessagesSquare, PieChart, Sparkles } from "lucide-react"
+import { Activity, History, MessagesSquare, PieChart, Sparkles } from "lucide-react"
 import { SidebarGroup, SidebarGroupContent, SidebarGroupLabel, SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "@/components/ui/sidebar"
 
 const VIEWS = [
-  { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard, active: (p: string) => p.startsWith("/dashboard") },
   { href: "/conversations", label: "Conversations", icon: MessagesSquare, active: (p: string) => p.startsWith("/s/") || p === "/conversations" },
   { href: "/insights", label: "Insights", icon: Sparkles, active: (p: string) => p.startsWith("/insights") },
   { href: "/analysis", label: "Analysis runs", icon: Activity, active: (p: string) => p.startsWith("/analysis") },

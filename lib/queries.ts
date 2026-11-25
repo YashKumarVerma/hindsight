@@ -215,11 +215,6 @@ export const listDashboard = () =>
     ) c USING (session_id)
     ORDER BY s.ended_at DESC NULLS LAST`)
 
-export async function latestSessionId() {
-  const [r] = await q<{ id: string }>(`SELECT session_id AS id FROM claude.sessions ORDER BY ended_at DESC NULLS LAST LIMIT 1`)
-  return r?.id
-}
-
 export type Proposal = {
   proposal_id: string; kind: "new_skill" | "skill_update"; name: string; title: string; description: string | null
   rationale: string | null; draft: string | null; occurrence_count: number; confidence: string; status: string

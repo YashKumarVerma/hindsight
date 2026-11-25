@@ -1,0 +1,40 @@
+# Devlog
+
+A running gist of what we built, what we decided and why, and what's still open. Newest first. Add an entry with every change.
+
+## Open
+
+- **Move `../db/` into this repo.** The schema, ingest and nightly-install scripts live in a sibling folder, so GitHub has none of the schema changes since the first push (apply columns, `rebuilt_base_md`, `auto` ingest trigger). A fresh clone can't create the database.
+- **Conversation list is wider than a 1,440px screen.** Skills, tokens, cost and Analyse need a sideways scroll. Proposed: one-line skills with a "+N", and move duration and replies under the title.
+- **Old rebuild summaries talk in first person** ("I made all four edits…"). The prompt is fixed for new ones; regenerating the five existing ones costs about $0.74.
+- About 100 conversations are still unanalysed (estimate about $7.40). Only run on request.
+
+## 2026-11-26
+
+- **Project notes and skills.** Added `CLAUDE.md` (facts and gotchas), this devlog, `scripts/ui-check.mjs`, and two project skills: `ui-check` (headless check of pages in both themes and at phone width) and `ship` (checks, devlog, commit, push).
+- **⌘K is quiet until you type.** Opening it shows only the input and one hint line, like Spotlight. Recent-skill results, command aliases and the keyboard footer were noise; the footer now appears only with results.
+- **`:` commands in ⌘K.** `:dark`, `:light`, `:system`, `:sync`, `:analyse` (only on a conversation page), `:sidebar`, and page jumps (`:dash`, `:convs`, `:insights`, `:apply`, `:runs`, `:history`). Prefix match, aliases match silently. Command list lives in `components/commands.ts`.
+- **Near-realtime sync.** While a tab is visible it asks the server once a minute; the server only starts a sync if the last one began over 5 minutes ago, so several tabs still mean one sync. New ingest trigger `auto`. Each sync takes 35 to 40 s.
+- **Navigation reshuffle.** The conversation table moved to Conversations (it used to redirect to the latest chat). The stats page is now Dashboard at `/`; `/dashboard` redirects there. Side padding and a width cap on the list.
+- **Dashboard charts.** Calendar heatmap, daily bars with a metric switch, weekday × hour punch card, highlights (busiest day, streak, peak hour, night and weekend share, tools per prompt, words ratio, cache share), projects, models (<1% folded), tools, skills. Plain HTML/CSS charts, no chart library; sequential blue from the dataviz skill's validated ramp. Times in the server's local timezone.
+- **Proposal review page.** Each proposal opens at `/insights/proposals/[id]`: title, summary, full-width diff, evidence sidebar with quotes linked to the exact message, and Accept → Apply → Undo in one place, plus previous/next within the same tab. The Insights list became compact cards with a `+N −M` stat.
+- **Git-style diffs for every proposal.** Synthesis rebuilds each update into a full SKILL.md right away (one call each, $0.05 to $0.25) so the diff is instant; new skills diff against an empty file for free. The base text is stored (`rebuilt_base_md`) so the diff stays exact if the skill changes later. Backfill of 7 proposals cost $0.74.
+- **Apply changes.** Accepted proposals can be rebuilt, diffed, applied to `~/.claude/skills/<name>/SKILL.md`, and undone. Guards: accepted only, skill names can't leave the skills folder, refuse if the file changed since the rebuild, a new skill never overwrites, undo refuses if edited after apply, a rebuild that drops the frontmatter or half the file is rejected. Symlinked skills are written in their target repo.
+- **Light and dark mode**, following the OS until you pick. Set before paint, no flash.
+- **Repo.** Folder renamed `ui` → `hindsight`, pushed to GitHub under the personal identity (repo-local `user.email` and SSH key over port 443). README added.
+
+## 2026-11-25
+
+- **Name.** Renamed the app to Hindsight.
+- **Plan usage.** Every `claude -p` stream carries a `rate_limit_event` with five-hour and weekly utilisation and reset times; we store each reading and forecast when a window runs out. "Check now" is one tiny call.
+- **Analyse from the conversation list**, with a live run page (steps, timing against the expected duration, then findings).
+- **Leaner analysis prompts.** Successful tool calls are counted, not sent (−36% characters); failed ones stay, trimmed. Includes the current SKILL.md of each skill used.
+- **Analysis log.** Every call records tokens, cost, duration and prompt size; the Analysis runs page shows totals, daily spend, priciest calls and an estimate for what's left.
+- **The analyser** ("meta Claude"). Pass 1 per conversation: what you did right after a skill ran, corrections and failures, repeatable workflows, each finding with a quote that must match the cited message. Pass 2 (synthesis): merges findings into skill updates and proposes a new skill only when two or more conversations back it. Re-analysis replaces open findings; your decisions stay.
+
+## 2026-11-24
+
+- **UI.** shadcn on Base UI: collapsible sidebar, claude.ai-style timeline with lazy tool details and subagent threads, ⌘K search grouped by conversation that jumps to the exact message, conversation table with an Analysed column.
+- **Nightly sync.** launchd job at 02:00 running the installed copy of the ingest scripts (TCC blocks launchd from `~/Desktop`), last-run status and a Sync button in the UI.
+- **Postgres model.** Re-runnable ingest with no duplicates: natural keys per line, tool call and API message; enums extended on the fly; forked sessions detected by file birth time and copied history flagged `is_inherited`. Metabase connected.
+- **Where the data comes from.** Claude Code writes one JSONL per session under `~/.claude/projects`; skill use shows up as a Skill tool call plus a meta message carrying the SKILL.md body, slash commands as `<command-name>` text.

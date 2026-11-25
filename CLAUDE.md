@@ -1,0 +1,38 @@
+# Hindsight
+
+Next.js app over a Postgres copy of Claude Code transcripts. It browses conversations, searches them, and runs a "meta Claude" that finds skill improvements and new skills.
+
+## Layout
+
+- `app/`: routes. `/` Dashboard (stats and charts), `/conversations` list, `/s/[id]` one conversation, `/insights` (+ `/insights/proposals/[id]`), `/analysis` (+ `/analysis/runs/[id]`), `/runs` sync history. `app/api/*` for the actions.
+- `lib/queries.ts`: all SQL reads. `lib/skills.ts`: reads and writes `~/.claude/skills/*/SKILL.md` (Apply and Undo). `lib/db.ts`: pool and `q()`.
+- `scripts/analyze.ts`: the analyser (`sessions`, `synthesize`, `rebuild`, `limits`), run with plain `node`.
+- `scripts/ui-check.mjs`: headless Chrome check (see the `ui-check` skill).
+- `../db/` (sibling folder, **not in this repo yet**): `schema.sql`, `ingest.sql`, `ingest.sh`, `install-nightly.sh`.
+- `docs/DEVLOG.md`: running gist of what we built and decided. Add an entry with every change.
+
+## Database
+
+- Postgres at `127.0.0.1:5432`, db `claude_history`, schema `claude`. Default URL in `lib/db.ts`; override with `DATABASE_URL`.
+- Schema changes go in `../db/schema.sql` and must stay re-runnable: `ADD COLUMN IF NOT EXISTS`, `CREATE ... IF NOT EXISTS`, and `SELECT claude.sync_enum('claude.<type>', ARRAY[...])` to add enum values. Apply with `psql ... -v ON_ERROR_STOP=1 -f ../db/schema.sql`.
+- After changing anything in `../db/`, run `../db/install-nightly.sh`: the nightly job and the Sync button run the installed copy in `~/.local/share/claude-history`, not the repo files.
+
+## Stack gotchas
+
+- Next.js 16 with Cache Components. Request-time data must sit under `<Suspense>` or a `loading.tsx`. `q()` calls `connection()` for you. Route prop types (`PageProps<"/x">`) come from `npx next typegen`; rerun it after adding a route or clearing `.next`.
+- shadcn on Base UI: use `render={<Link …/>}` (not `asChild`), and add `nativeButton={false}` when a Button renders a link.
+- cmdk with server results needs `shouldFilter={false}` and a controlled `value`, or Enter does nothing.
+- Theme: Tailwind `dark` class on `<html>`, set before paint by `themeScript` in `components/theme-toggle.tsx`; change it through `setTheme()`. Chart colours are `--viz-*` tokens in `app/globals.css`, defined for both `:root` and `.dark`.
+- **The dev server sometimes serves a stale stylesheet** after `globals.css` or new Tailwind classes change (colours missing, old rules applying). Fix: stop it, `rm -rf .next`, `npx next typegen`, start again.
+- Behind Zscaler, start the dev server and npm with `NODE_EXTRA_CA_CERTS` pointing at a PEM of the system roots.
+- Lint rules bite: no `setState` directly in effects, no `Date.now()` during render (seed it with `useState(() => Date.now())`), no refs read during render, no components defined inside components.
+
+## Analysis costs money
+
+`scripts/analyze.ts` calls `claude -p` on the user's plan. Anything that runs it (analyse, synthesize, rebuild) spends real usage: estimate first (`sessions --dry-run`, about $0.004 per 1,000 transcript characters) and ask before batch runs. Tests that need a rebuild should use a throwaway skill.
+
+## Working rules
+
+- Commit and push after each piece of work (see the `ship` skill). Short imperative messages, no AI attribution.
+- Verify UI changes with the `ui-check` skill before saying they work: both themes, 400px width, no console errors.
+- Keep comments to decisions the code can't show.

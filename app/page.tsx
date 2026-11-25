@@ -1,69 +1,80 @@
-import Image from "next/image";
+import { SidebarTrigger } from "@/components/ui/sidebar"
+import { Badge } from "@/components/ui/badge"
+import { getOverview } from "@/lib/queries"
 
-export default function Home() {
+const n = (v: number | null) => Math.round(v ?? 0).toLocaleString("en-IN")
+
+export default async function Home() {
+  const o = await getOverview()
+  const stats = [
+    ["Conversations", n(o.sessions)],
+    ["Prompts you typed", n(o.prompts)],
+    ["Tool calls", n(o.tool_calls)],
+    ["Skill loads", n(o.skills)],
+    ["Output tokens", n(o.output_tokens)],
+    ["Cost (USD, as recorded)", `$${o.cost_usd.toFixed(2)}`],
+  ]
+  const maxCalls = o.tools[0]?.calls ?? 1
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.tsx
-            </code>{" "}
-            file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
+    <div className="flex min-h-svh flex-col">
+      <header className="flex items-center gap-2 border-b px-4 py-2.5">
+        <SidebarTrigger />
+        <h1 className="text-sm font-medium">Overview</h1>
+        {o.last_ingest && (
+          <span className="ml-auto text-xs text-muted-foreground">
+            Last ingest {new Date(o.last_ingest).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })}
+          </span>
+        )}
+      </header>
+      <div className="mx-auto w-full max-w-4xl space-y-8 px-4 py-8">
+        <div>
+          <h2 className="text-2xl font-semibold tracking-tight">Your Claude Code conversations</h2>
+          <p className="mt-1 text-sm text-muted-foreground">
+            {o.first_at ? `Since ${new Date(o.first_at).toLocaleDateString("en-IN", { dateStyle: "long" })}. ` : ""}
+            Pick a conversation on the left. Re-run <code className="font-mono">db/ingest.sh</code> to pull in new ones.
           </p>
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+          {stats.map(([label, value]) => (
+            <div key={label} className="rounded-xl border bg-card p-4">
+              <div className="text-2xl font-semibold tabular-nums">{value}</div>
+              <div className="text-xs text-muted-foreground">{label}</div>
+            </div>
+          ))}
         </div>
-      </main>
+        <div className="grid gap-6 md:grid-cols-2">
+          <section className="space-y-3">
+            <h3 className="text-sm font-medium">Most used tools</h3>
+            <div className="space-y-2">
+              {o.tools.map((t) => (
+                <div key={t.tool_name} className="space-y-1">
+                  <div className="flex justify-between gap-2 text-sm">
+                    <span className="truncate font-mono text-xs">{t.tool_name}</span>
+                    <span className="shrink-0 tabular-nums text-muted-foreground">
+                      {n(t.calls)}{t.errors > 0 && <span className="text-destructive"> · {n(t.errors)} err</span>}
+                    </span>
+                  </div>
+                  <div className="h-1.5 rounded-full bg-muted">
+                    <div className="h-1.5 rounded-full bg-primary" style={{ width: `${(t.calls / maxCalls) * 100}%` }} />
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+          <section className="space-y-3">
+            <h3 className="text-sm font-medium">Most used skills</h3>
+            <ul className="divide-y rounded-xl border">
+              {o.topSkills.map((s) => (
+                <li key={s.skill_name} className="flex items-center gap-2 px-3 py-2 text-sm">
+                  <span className="truncate">{s.skill_name}</span>
+                  <Badge variant={s.is_user_skill ? "default" : "secondary"}>{s.is_user_skill ? "yours" : "plugin / built-in"}</Badge>
+                  <span className="ml-auto tabular-nums text-muted-foreground">{s.n}</span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        </div>
+      </div>
     </div>
-  );
+  )
 }

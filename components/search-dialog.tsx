@@ -4,7 +4,7 @@ import { usePathname, useRouter } from "next/navigation"
 import { useEffect, useState } from "react"
 import { ArrowUpRight, Bot, MessageSquare, Search, Sparkles } from "lucide-react"
 import { useSidebar } from "@/components/ui/sidebar"
-import { matchCommands, type CommandCtx, type PaletteCommand } from "@/components/commands"
+import { COMMANDS, matchCommands, type CommandCtx, type PaletteCommand } from "@/components/commands"
 import { Badge } from "@/components/ui/badge"
 import { Command, CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command"
 import type { SearchGroup, SearchHit } from "@/lib/queries"
@@ -106,9 +106,16 @@ export function SearchDialog() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key.toLowerCase() === "k" && (e.metaKey || e.ctrlKey)) {
+      if (!(e.metaKey || e.ctrlKey)) return
+      if (e.key.toLowerCase() === "k") {
         e.preventDefault()
         setOpen((o) => !o)
+      } else if (e.code === "Semicolon" || e.key === ":") {
+        // ⌘: (or ⌘;) opens straight into commands.
+        e.preventDefault()
+        setOpen(true)
+        setQuery(":")
+        setSelected(`cmd-${COMMANDS.find((c) => !c.when)!.name}`)
       }
     }
     window.addEventListener("keydown", onKey)

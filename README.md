@@ -1,36 +1,70 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Hindsight
 
-## Getting Started
+Look back on your Claude Code conversations to make your skills better.
 
-First, run the development server:
+Claude Code keeps every session as a JSONL transcript under `~/.claude/projects`. Hindsight loads those into Postgres, shows them the way claude.ai does, and runs a "meta Claude" over them to find:
+
+- what you had to do right after a skill ran that the skill should have done itself
+- skills that need changes (corrections, failures, missing steps)
+- repetitive work across conversations that should become a new skill
+
+## What's in the app
+
+| View | What it shows |
+|------|---------------|
+| Dashboard | Every conversation with prompts, replies, tool calls, subagents, skills used, cost and whether it has been analysed. Filter, sort, and start an analysis from any row. |
+| Conversations | A claude.ai-style timeline: prompts, replies, tool calls (details load on demand), skill invocations and subagent threads. |
+| Search (⌘K) | Results grouped by conversation. ↵ jumps to the exact message, ⌘↵ opens the conversation. Skill invocations rank first. |
+| Insights | Findings per skill and proposed new skills, each with quoted evidence. Accept or dismiss them. |
+| Analysis runs | Every analysis call with tokens, cost and duration, a cost estimate for what's left, and your Claude plan usage with a forecast of when the 5-hour and weekly windows run out. |
+| Sync history | Past ingest runs, with a Sync now button. |
+
+Light and dark mode follow the OS until you pick one with the toggle next to the name.
+
+## Requirements
+
+- Node 23.6+ (runs the `.ts` analyser natively)
+- Postgres 15+ with the `claude_history` database and `claude` schema
+- Claude Code, logged in. The analyser calls `claude -p` on your existing login; no API key needed.
+
+The schema (`schema.sql`) and the ingest scripts (`ingest.sh`, `ingest.sql`, `install-nightly.sh`) live in a sibling `db/` folder that is not in this repo yet. The Sync now button runs the installed copy at `~/.local/share/claude-history/ingest.sh`, falling back to `../db/ingest.sh`.
+
+## Run it
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install
+npm run dev -- -p 3100
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open http://hindsight.localhost:3100. Chrome, Firefox and Edge resolve `*.localhost` to your machine without a hosts entry.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+Behind a TLS-intercepting proxy (Zscaler and the like), export the proxy's CA first: `NODE_EXTRA_CA_CERTS=/path/to/ca.pem`.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Configuration
 
-## Learn More
+| Variable | Default | Used for |
+|----------|---------|----------|
+| `DATABASE_URL` | `postgres://postgres:postgres@127.0.0.1:5432/claude_history` | Everything |
+| `ANALYSIS_MODEL` | `claude-opus-5-5` | The analyser |
+| `LIMITS_PROBE_MODEL` | same as `ANALYSIS_MODEL` | The one-call plan usage check |
+| `CLAUDE_BIN` | `~/.local/bin/claude` | Path to the Claude Code CLI |
 
-To learn more about Next.js, take a look at the following resources:
+## Analyser
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+The UI starts analyses for you. From the command line:
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+```bash
+node scripts/analyze.ts sessions --limit 10          # analyse 10 conversations not yet analysed
+node scripts/analyze.ts sessions --session <uuid>    # one conversation (--force to redo)
+node scripts/analyze.ts sessions --dry-run --show    # print the prompts and a cost estimate, call nothing
+node scripts/analyze.ts synthesize                   # turn findings into skill change and new skill proposals
+node scripts/analyze.ts limits                       # read your plan's usage windows (about $0.01)
+```
 
-## Deploy on Vercel
+Each conversation is sent as your prompts, Claude's replies and the failed tool calls, plus the current `SKILL.md` of every skill it used. Successful tool calls are counted, not sent, which keeps prompts about a third smaller. One analysis runs at a time (Postgres advisory lock). Re-analysing replaces open findings and keeps the ones you accepted or dismissed. A new skill is proposed only when at least two conversations back it.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+Analysis spends your Claude plan's usage. The Analysis runs page shows the estimate before you start a large batch.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## Stack
+
+Next.js 16 (App Router, Cache Components), shadcn/ui on Base UI, Tailwind 4, `pg`.

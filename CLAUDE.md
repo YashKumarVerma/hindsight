@@ -20,6 +20,9 @@ Next.js app over a Postgres copy of Claude Code transcripts. It browses conversa
 ## Stack gotchas
 
 - Next.js 16 with Cache Components. Request-time data must sit under `<Suspense>` or a `loading.tsx`. `q()` calls `connection()` for you. Route prop types (`PageProps<"/x">`) come from `npx next typegen`; rerun it after adding a route or clearing `.next`.
+- Anything in `app/layout.tsx` that reads `usePathname()`/`useSearchParams()` needs a `<Suspense>` boundary or `next build` fails (dev doesn't catch it). Run `npx next build` before shipping layout changes.
+- Slow whole-history aggregates: cache them with `"use cache"` + `cacheLife(...)` and query through `qCached` (plain `q` calls `connection()`, which is banned in a cached scope). Pages stay in the browser for 5 minutes (`staleTimes.dynamic`); call `router.refresh()` after anything that changes data.
+- New queries that filter or join on a column need an index in `../db/schema.sql`; check with `EXPLAIN ANALYZE` for `Seq Scan`.
 - shadcn on Base UI: use `render={<Link …/>}` (not `asChild`), and add `nativeButton={false}` when a Button renders a link.
 - cmdk with server results needs `shouldFilter={false}` and a controlled `value`, or Enter does nothing.
 - Theme: Tailwind `dark` class on `<html>`, set before paint by `themeScript` in `components/theme-toggle.tsx`; change it through `setTheme()`. Chart colours are `--viz-*` tokens in `app/globals.css`, defined for both `:root` and `.dark`.

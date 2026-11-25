@@ -93,6 +93,20 @@ function HitRow({ hit, term }: { hit: SearchHit; term: string }) {
   )
 }
 
+// Also the Suspense fallback in the layout, so the sidebar looks the same before the palette hydrates.
+export function SearchButton({ onClick }: { onClick?: () => void }) {
+  return (
+    <button
+      onClick={onClick}
+      className="flex h-8 w-full min-w-0 items-center gap-2 rounded-md border bg-background px-2.5 text-sm text-muted-foreground hover:bg-muted"
+    >
+      <Search className="size-3.5 shrink-0" />
+      <span className="truncate">Search conversations</span>
+      <kbd className="ml-auto rounded border bg-muted px-1.5 font-mono text-[10px]">⌘K</kbd>
+    </button>
+  )
+}
+
 export function SearchDialog() {
   const router = useRouter()
   const pathname = usePathname()
@@ -184,14 +198,7 @@ export function SearchDialog() {
 
   return (
     <>
-      <button
-        onClick={() => setOpen(true)}
-        className="flex h-8 w-full min-w-0 items-center gap-2 rounded-md border bg-background px-2.5 text-sm text-muted-foreground hover:bg-muted"
-      >
-        <Search className="size-3.5 shrink-0" />
-        <span className="truncate">Search conversations</span>
-        <kbd className="ml-auto rounded border bg-muted px-1.5 font-mono text-[10px]">⌘K</kbd>
-      </button>
+      <SearchButton onClick={() => setOpen(true)} />
       <CommandDialog open={open} onOpenChange={(o) => { setOpen(o); if (!o && query.startsWith(":")) setQuery("") }} title="Search" description="Find conversations by skill, prompt, reply or title" className="sm:max-w-2xl">
         <Command shouldFilter={false} value={selected} onValueChange={setSelected} onKeyDownCapture={onKeyDown}>
           <CommandInput placeholder={`Try ${typed}`} value={query} onValueChange={onQuery} groupClassName="h-12! px-1" className="text-base" />

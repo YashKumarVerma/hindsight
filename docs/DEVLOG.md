@@ -4,6 +4,7 @@ A running gist of what we built, what we decided and why, and what's still open.
 
 ## Open
 
+- **Run Hindsight in production mode.** The dev server is about 8× slower on long conversations. Proposed: `next build` plus a launchd job running `next start` on 3100, rebuilt by the `ship` skill.
 - **Move `../db/` into this repo.** The schema, ingest and nightly-install scripts live in a sibling folder, so GitHub has none of the schema changes since the first push (apply columns, `rebuilt_base_md`, `auto` ingest trigger). A fresh clone can't create the database.
 - **Conversation list is wider than a 1,440px screen.** Skills, tokens, cost and Analyse need a sideways scroll. Proposed: one-line skills with a "+N", and move duration and replies under the title.
 - **Old rebuild summaries talk in first person** ("I made all four edits…"). The prompt is fixed for new ones; regenerating the five existing ones costs about $0.74.
@@ -11,6 +12,8 @@ A running gist of what we built, what we decided and why, and what's still open.
 
 ## 2026-11-26
 
+- **Faster tab switching.** Measured first: the timeline scanned every tool call and the per-conversation summary view scanned every API response (no indexes), so a conversation took 2.6 s and the Dashboard 1.6 s. Added four read-path indexes in `../db/schema.sql` (timeline query 444 → 51 ms, all-conversation summary 1,088 → 27 ms). Browser now keeps visited pages for 5 minutes (`staleTimes.dynamic = 300`, the sync interval; `router.refresh()` after a sync or action clears them), so going back to a page is instant (Insights 348 → 29 ms, no fetch). Dashboard aggregates run in parallel and are cached for a minute with `"use cache"` + `cacheLife("minutes")` via `qCached` (no `connection()` allowed there): 1.2 s → 0.1 s. Running them uncached in parallel made three full scans of `messages` fight over the Docker Postgres CPU.
+- **Production build fixed.** It had never been built: `SearchDialog` reads `usePathname()` in the layout and needed a `<Suspense>` boundary (fallback `SearchButton`). In production a long conversation renders in 0.31 s against 2.47 s on the dev server.
 - **⌘: opens straight into commands** (⌘; works too, no Shift needed): the palette opens with `:` typed and the first command selected. Also fixed the palette's uneven padding (8px above the input, 4px below): the shadcn input wrapper dropped its bottom padding.
 - **⌘K placeholder types out examples.** On open, the placeholder types sample queries and commands left to right (`:dark`, "a skill you use", `:sync`…), holds, erases and moves on; static under reduced motion. Helper text removed, palette widened to 672px with a 48px input. `CommandInput` got a `groupClassName` prop for the size.
 - **Project notes and skills.** Added `CLAUDE.md` (facts and gotchas), this devlog, `scripts/ui-check.mjs`, and two project skills: `ui-check` (headless check of pages in both themes and at phone width) and `ship` (checks, devlog, commit, push).

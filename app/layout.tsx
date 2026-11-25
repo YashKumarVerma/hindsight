@@ -8,7 +8,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { SessionList } from "@/components/session-list"
 import { NavViews, NavViewsList } from "@/components/nav-views"
-import { SearchDialog } from "@/components/search-dialog"
+import { SearchButton, SearchDialog } from "@/components/search-dialog"
 import { SyncStatus } from "@/components/sync-status"
 import { ThemeToggle, themeScript } from "@/components/theme-toggle"
 import { listSessions } from "@/lib/queries"
@@ -49,7 +49,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
                   <span className="group-data-[collapsible=icon]:hidden"><ThemeToggle /></span>
                 </div>
                 <div className="group-data-[collapsible=icon]:hidden">
-                  <SearchDialog />
+                  <Suspense fallback={<SearchButton />}><SearchDialog /></Suspense>
                 </div>
               </SidebarHeader>
               <SidebarContent>

@@ -21,6 +21,39 @@ const firstValue = (groups: SearchGroup[]) => {
   return g.hits[0] ? hitValue(g, g.hits[0], 0) : convValue(g)
 }
 
+// Typed into the placeholder one sample at a time, left to right, so an empty palette still shows what it can do.
+const SAMPLES = [":dark", "a skill you use", ":sync", "words from a prompt", ":insights", "why the build failed", ":light"]
+
+function useTypedPlaceholder(active: boolean) {
+  const [text, setText] = useState("")
+  useEffect(() => {
+    if (!active) return
+    let timer: ReturnType<typeof setTimeout>
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      timer = setTimeout(() => setText(SAMPLES[0]), 0)
+      return () => clearTimeout(timer)
+    }
+    let i = 0
+    let c = 0
+    let typing = true
+    const step = () => {
+      const s = SAMPLES[i]
+      if (typing) {
+        setText(s.slice(0, ++c))
+        if (c === s.length) { typing = false; timer = setTimeout(step, 1600); return }
+        timer = setTimeout(step, 45 + Math.random() * 45)
+      } else {
+        setText(s.slice(0, --c))
+        if (c === 0) { typing = true; i = (i + 1) % SAMPLES.length; timer = setTimeout(step, 300); return }
+        timer = setTimeout(step, 22)
+      }
+    }
+    timer = setTimeout(step, 250)
+    return () => clearTimeout(timer)
+  }, [active])
+  return text
+}
+
 function Highlight({ text, term }: { text: string; term: string }) {
   const t = term.trim()
   const i = t ? text.toLowerCase().indexOf(t.toLowerCase()) : -1
@@ -83,6 +116,7 @@ export function SearchDialog() {
   }, [])
 
   const isCmd = query.startsWith(":")
+  const typed = useTypedPlaceholder(open && !query)
 
   useEffect(() => {
     if (!open || isCmd || !query.trim()) return
@@ -151,15 +185,15 @@ export function SearchDialog() {
         <span className="truncate">Search conversations</span>
         <kbd className="ml-auto rounded border bg-muted px-1.5 font-mono text-[10px]">⌘K</kbd>
       </button>
-      <CommandDialog open={open} onOpenChange={(o) => { setOpen(o); if (!o && query.startsWith(":")) setQuery("") }} title="Search" description="Find conversations by skill, prompt, reply or title" className="sm:max-w-xl">
+      <CommandDialog open={open} onOpenChange={(o) => { setOpen(o); if (!o && query.startsWith(":")) setQuery("") }} title="Search" description="Find conversations by skill, prompt, reply or title" className="sm:max-w-2xl">
         <Command shouldFilter={false} value={selected} onValueChange={setSelected} onKeyDownCapture={onKeyDown}>
-          <CommandInput placeholder="Search conversations" value={query} onValueChange={onQuery} />
-          <CommandList className="max-h-[65vh]">
-            <CommandEmpty className="px-3 py-3 text-left text-xs text-muted-foreground">
-              {!query.trim()
-                ? <>Search by skill, words you typed, Claude&apos;s replies or a title. Type <kbd className="rounded border bg-muted px-1 font-mono">:</kbd> for commands.</>
-                : isCmd ? `No command starts with “${query.slice(1)}”.` : loading ? "Searching…" : `Nothing mentions “${query}”.`}
-            </CommandEmpty>
+          <CommandInput placeholder={`Try ${typed}`} value={query} onValueChange={onQuery} groupClassName="h-12! px-1" className="text-base" />
+          <CommandList className="max-h-[70vh] empty:hidden">
+            {query.trim() && (
+              <CommandEmpty className="px-3 py-4 text-left text-sm text-muted-foreground">
+                {isCmd ? `No command starts with “${query.slice(1)}”.` : loading ? "Searching…" : `Nothing mentions “${query}”.`}
+              </CommandEmpty>
+            )}
             {isCmd && commands.length > 0 && (
               <CommandGroup heading="Commands">
                 {commands.map((c) => (

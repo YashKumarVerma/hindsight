@@ -11,6 +11,7 @@ A running gist of what we built, what we decided and why, and what's still open.
 
 ## 2026-11-26
 
+- **⌘K placeholder types out examples.** On open, the placeholder types sample queries and commands left to right (`:dark`, "a skill you use", `:sync`…), holds, erases and moves on; static under reduced motion. Helper text removed, palette widened to 672px with a 48px input. `CommandInput` got a `groupClassName` prop for the size.
 - **Project notes and skills.** Added `CLAUDE.md` (facts and gotchas), this devlog, `scripts/ui-check.mjs`, and two project skills: `ui-check` (headless check of pages in both themes and at phone width) and `ship` (checks, devlog, commit, push).
 - **⌘K is quiet until you type.** Opening it shows only the input and one hint line, like Spotlight. Recent-skill results, command aliases and the keyboard footer were noise; the footer now appears only with results.
 - **`:` commands in ⌘K.** `:dark`, `:light`, `:system`, `:sync`, `:analyse` (only on a conversation page), `:sidebar`, and page jumps (`:dash`, `:convs`, `:insights`, `:apply`, `:runs`, `:history`). Prefix match, aliases match silently. Command list lives in `components/commands.ts`.

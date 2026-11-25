@@ -1,10 +1,12 @@
 // Hindsight analyser: reviews past Claude Code conversations to improve skills.
 //   node scripts/analyze.ts sessions [--run <id>] [--limit N] [--session <uuid>] [--force] [--concurrency N] [--dry-run [--show]]
 //   node scripts/analyze.ts synthesize
+//   node scripts/analyze.ts rebuild --proposal <id>   (full SKILL.md with a proposal applied, for the Apply tab)
 //   node scripts/analyze.ts limits        (one tiny call to read the plan's usage windows)
 // Calls Claude through headless Claude Code (`claude -p`) on the existing login: no tools, no MCP,
 // no user settings/hooks, nothing written to ~/.claude/projects (so its runs never get ingested).
 import { spawn } from "node:child_process"
+import { createHash } from "node:crypto"
 import { readFileSync, readdirSync, existsSync } from "node:fs"
 import { homedir } from "node:os"
 import path from "node:path"
@@ -126,7 +128,7 @@ const cap = (s: string | null | undefined, n: number) => {
 }
 
 // ---------------------------------------------------------------- call log (claude.analysis_calls)
-async function startCall(runId: number, kind: "session" | "synthesis", sessionId: string | null, promptChars: number) {
+async function startCall(runId: number, kind: "session" | "synthesis" | "rebuild", sessionId: string | null, promptChars: number) {
   const [r] = await q<{ call_id: string }>(`
     INSERT INTO claude.analysis_calls (run_id, session_id, kind, model, prompt_chars) VALUES ($1, $2, $3, $4, $5) RETURNING call_id::text`,
     [runId, sessionId, kind, MODEL, promptChars])
@@ -417,8 +419,8 @@ async function synthesize(runId: number) {
   const findings = await q<{ finding_id: string; skill_name: string; kind: string; title: string; suggested_change: string; confidence: string; session_id: string }>(`
     SELECT finding_id::text, skill_name, kind::text, title, suggested_change, confidence::text, session_id
     FROM claude.skill_findings WHERE status = 'open' ORDER BY skill_name, finding_id`)
-  const decided = await q<{ kind: string; name: string; status: string }>(`
-    SELECT kind::text, name, status::text FROM claude.skill_proposals WHERE status IN ('accepted', 'dismissed')`)
+  const decided = await q<{ kind: string; name: string; title: string; status: string }>(`
+    SELECT kind::text, name, title, status::text FROM claude.skill_proposals WHERE status IN ('accepted', 'dismissed', 'applied')`)
 
   const skillsWithFindings = [...new Set(findings.map((f) => f.skill_name))]
   const onDisk = new Map(userSkills().map((s) => [s.name, s.body]))
@@ -427,7 +429,7 @@ async function synthesize(runId: number) {
     `\nCurrent SKILL.md of skills that have findings:\n${skillsWithFindings.map((n) => `<skill name="${n}">\n${cap(onDisk.get(n) ?? "(not one of the user's skills on disk)", 12000)}\n</skill>`).join("\n\n") || "(none)"}`,
     `\nOpen findings:\n${findings.map((f) => `#${f.finding_id} [${f.skill_name}] ${f.kind}, ${f.confidence}: ${f.title} -> ${cap(f.suggested_change, 600)} (session ${f.session_id})`).join("\n") || "(none)"}`,
     `\nWorkflows per session:\n${workflows.map((w) => `## session ${w.session_id} "${w.title}" (${w.ended_at?.toISOString().slice(0, 10)})\n${w.workflows.map((f) => `- ${f.name}${f.covered_by_skill ? ` [covered by ${f.covered_by_skill}]` : ""}: ${cap(f.description, 300)}\n  steps: ${cap(f.steps.join(" → "), 600)}\n  asked as: ${cap(f.trigger_phrases.join(" | "), 300)}`).join("\n")}`).join("\n\n")}`,
-    `\nAlready decided (don't re-propose):\n${decided.map((d) => `- ${d.kind} ${d.name}: ${d.status}`).join("\n") || "(none)"}`,
+    `\nAlready decided (don't re-propose):\n${decided.map((d) => `- ${d.kind} ${d.name} "${d.title}": ${d.status}`).join("\n") || "(none)"}`,
   ].join("\n")
 
   type SynthOut = {
@@ -483,6 +485,63 @@ async function synthesize(runId: number) {
   }
 }
 
+// ---------------------------------------------------------------- rebuild: proposal -> full SKILL.md
+const skillFile = (name: string) => path.join(homedir(), ".claude/skills", name, "SKILL.md")
+const sha = (text: string) => createHash("sha256").update(text).digest("hex")
+
+const REBUILD_SCHEMA = {
+  type: "object",
+  additionalProperties: false,
+  required: ["skill_md", "summary"],
+  properties: {
+    skill_md: { type: "string", description: "The complete new SKILL.md, frontmatter included." },
+    summary: { type: "string", description: "One or two sentences on what changed, and any requested change skipped because the file already covers it." },
+  },
+}
+const REBUILD_SYSTEM = `You edit one Claude Code skill file (SKILL.md). Apply the requested changes and return the complete new file.
+- Keep the YAML frontmatter. Change the description only when a change asks for it.
+- Leave every line the changes don't touch exactly as it is: wording, order, headings, whitespace.
+- Put each change where it belongs in the existing structure. No changelog, no notes about the edit, no "updated" markers.
+- Match the file's voice and formatting. Add a section only when a change asks for one.
+- If the file already covers a change, skip it and say so in the summary.`
+
+async function rebuild(proposalId: string, runId: number) {
+  const [p] = await q<{ kind: string; name: string; title: string; rationale: string | null; draft: string | null; finding_ids: string[] }>(`
+    SELECT kind::text, name, title, rationale, draft, finding_ids::text[] FROM claude.skill_proposals WHERE proposal_id = $1`, [proposalId])
+  if (!p) throw new Error(`Proposal ${proposalId} not found.`)
+  if (p.kind === "new_skill") {
+    if (!p.draft?.trim()) throw new Error("This proposal has no draft SKILL.md.")
+    await q(`UPDATE claude.skill_proposals SET rebuilt_skill_md = $2, rebuilt_base_sha = NULL, rebuilt_summary = 'New skill from the draft.', rebuilt_at = now() WHERE proposal_id = $1`, [proposalId, p.draft.trimEnd() + "\n"])
+    return { cost: 0 }
+  }
+  const file = skillFile(p.name)
+  if (!existsSync(file)) throw new Error(`${p.name} is not one of your skills on disk (${file}).`)
+  const current = readFileSync(file, "utf8")
+  const findings = await q<{ finding_id: string; title: string; suggested_change: string | null }>(`
+    SELECT finding_id::text, title, suggested_change FROM claude.skill_findings WHERE finding_id = ANY($1::bigint[])`, [p.finding_ids])
+  const prompt = [
+    `<current_skill_md path="${file}">\n${current}\n</current_skill_md>`,
+    `\nChange: ${p.title}${p.rationale ? `\nWhy: ${p.rationale}` : ""}\n\nEdits to make:\n${p.draft ?? ""}`,
+    findings.length ? `\nThe findings behind it, for context:\n${findings.map((f) => `- #${f.finding_id} ${f.title}${f.suggested_change ? ` -> ${cap(f.suggested_change, 600)}` : ""}`).join("\n")}` : "",
+  ].join("\n")
+  const callId = await startCall(runId, "rebuild", null, prompt.length)
+  let result: ClaudeResult<{ skill_md: string; summary: string }>
+  try {
+    result = await askClaude<{ skill_md: string; summary: string }>(REBUILD_SYSTEM, prompt, REBUILD_SCHEMA)
+    const out = result.output.skill_md.trim()
+    if (out.length < current.trim().length * 0.5) throw new Error(`Rebuilt file is ${out.length} chars against ${current.length} today; refusing a file that lost half its content.`)
+    if (current.startsWith("---") && !out.startsWith("---")) throw new Error("Rebuilt file lost its frontmatter.")
+  } catch (e) {
+    await failCall(callId, e)
+    throw e
+  }
+  await q(`UPDATE claude.skill_proposals SET rebuilt_skill_md = $2, rebuilt_base_sha = $3, rebuilt_summary = $4, rebuilt_at = now() WHERE proposal_id = $1`,
+    [proposalId, result.output.skill_md.trimEnd() + "\n", sha(current), result.output.summary])
+  await q(`UPDATE claude.analysis_runs SET cost_usd = cost_usd + $2 WHERE run_id = $1`, [runId, result.cost])
+  await finishCall(db, callId, result, {})
+  return { cost: result.cost }
+}
+
 // ---------------------------------------------------------------- CLI
 async function main() {
   const [cmd = "sessions", ...rest] = process.argv.slice(2)
@@ -496,6 +555,24 @@ async function main() {
     }
     console.log(`probe cost $${cost.toFixed(4)}`)
     await db.end()
+    return
+  }
+
+  // Not under the analysis lock: one small call that only touches its own proposal.
+  if (cmd === "rebuild") {
+    const id = flag("proposal")
+    if (!id || !/^\d+$/.test(id)) throw new Error("rebuild needs --proposal <id>")
+    const [{ run_id: runId }] = await q<{ run_id: number }>(`INSERT INTO claude.analysis_runs (kind, model) VALUES ('rebuild', $1) RETURNING run_id::int`, [MODEL])
+    try {
+      const { cost } = await rebuild(id, runId)
+      await q(`UPDATE claude.analysis_runs SET status = 'success', finished_at = clock_timestamp() WHERE run_id = $1`, [runId])
+      console.log(`rebuilt proposal ${id}, $${cost.toFixed(3)}`)
+    } catch (e) {
+      await q(`UPDATE claude.analysis_runs SET status = 'failed', finished_at = clock_timestamp(), error = $2 WHERE run_id = $1`, [runId, (e as Error).message.slice(0, 4000)])
+      throw e
+    } finally {
+      await db.end()
+    }
     return
   }
 

@@ -3,7 +3,8 @@
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useEffect, useMemo, useState } from "react"
-import { Check, Copy, ExternalLink, Lightbulb, Loader2, Play, RefreshCw, Wrench, X } from "lucide-react"
+import { Check, Copy, ExternalLink, FilePen, Lightbulb, Loader2, Play, RefreshCw, Wrench, X } from "lucide-react"
+import { ApplyChanges } from "@/components/apply-changes"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
@@ -17,8 +18,8 @@ type Props = {
   runs: AnalysisRun[]
   stats: { analyzed: number; pending: number; total_cost: number }
 }
-type Tab = "updates" | "new" | "findings"
-type StatusFilter = "open" | "accepted" | "dismissed" | "all"
+type Tab = "updates" | "new" | "findings" | "apply"
+type StatusFilter = "open" | "accepted" | "applied" | "dismissed" | "all"
 
 const KIND_LABEL: Record<string, string> = {
   manual_follow_up: "You had to follow up",
@@ -47,7 +48,9 @@ function StatusButtons({ type, id, status, onDone }: { type: "proposal" | "findi
   }
   return (
     <div className="flex items-center gap-1.5">
-      {status === "open" ? (
+      {status === "applied" ? (
+        <Badge>applied</Badge>
+      ) : status === "open" ? (
         <>
           <Button size="sm" variant="outline" className="h-7" disabled={busy} onClick={() => set("accepted")}><Check className="size-3.5" />Accept</Button>
           <Button size="sm" variant="ghost" className="h-7" disabled={busy} onClick={() => set("dismissed")}><X className="size-3.5" />Dismiss</Button>
@@ -224,6 +227,7 @@ export function InsightsView({ proposals, findings, runs, stats }: Props) {
   }, [shownFindings])
 
   const openCount = (kind: Tab) =>
+    kind === "apply" ? proposals.filter((p) => p.status === "accepted").length :
     kind === "findings" ? findings.filter((f) => f.status === "open").length : proposals.filter((p) => p.status === "open" && p.kind === (kind === "new" ? "new_skill" : "skill_update")).length
 
   return (
@@ -265,7 +269,7 @@ export function InsightsView({ proposals, findings, runs, stats }: Props) {
       </section>
 
       <div className="flex flex-wrap items-center gap-2">
-        {([["updates", "Skill updates", Wrench], ["new", "New skills", Lightbulb], ["findings", "Findings", Check]] as const).map(([key, label, Icon]) => (
+        {([["updates", "Skill updates", Wrench], ["new", "New skills", Lightbulb], ["findings", "Findings", Check], ["apply", "Apply changes", FilePen]] as const).map(([key, label, Icon]) => (
           <button
             key={key}
             onClick={() => setTab(key)}
@@ -274,9 +278,10 @@ export function InsightsView({ proposals, findings, runs, stats }: Props) {
             <Icon className="size-3.5" />{label}<span className="tabular-nums opacity-70">{openCount(key)}</span>
           </button>
         ))}
-        <select id="insights-status" className="ml-auto h-8 rounded-md border bg-background px-2 text-sm" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as StatusFilter)}>
+        <select id="insights-status" hidden={tab === "apply"} className="ml-auto h-8 rounded-md border bg-background px-2 text-sm" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as StatusFilter)}>
           <option value="open">Open</option>
           <option value="accepted">Accepted</option>
+          <option value="applied">Applied</option>
           <option value="dismissed">Dismissed</option>
           <option value="all">All</option>
         </select>
@@ -294,6 +299,7 @@ export function InsightsView({ proposals, findings, runs, stats }: Props) {
           {newSkills.length === 0 && <p className="py-10 text-center text-sm text-muted-foreground">No {statusFilter === "all" ? "" : statusFilter} new-skill proposals. A workflow needs to repeat in at least two conversations to show up here.</p>}
         </div>
       )}
+      {tab === "apply" && <ApplyChanges proposals={proposals} onChange={refresh} />}
       {tab === "findings" && (
         <div className="space-y-6">
           {bySkill.map(([skill, items]) => (

@@ -48,6 +48,18 @@ export function SyncStatus() {
     return () => { clearTimeout(first); clearInterval(t) }
   }, [load, running])
 
+  // Near-realtime: while a tab is visible, ask once a minute; the server decides whether 5 minutes have passed.
+  useEffect(() => {
+    const tick = async () => {
+      if (document.visibilityState !== "visible") return
+      const r = await fetch("/api/ingest", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ auto: true }) }).catch(() => null)
+      if (r?.status === 202) { setStarting(true); setTimeout(load, 1500) }
+    }
+    const first = setTimeout(tick, 3000)
+    const t = setInterval(tick, 60_000)
+    return () => { clearTimeout(first); clearInterval(t) }
+  }, [load])
+
   async function trigger() {
     setError(null)
     setStarting(true)
@@ -90,7 +102,7 @@ export function SyncStatus() {
                   ? <span className="line-clamp-2 text-destructive">{lastDone.error}</span>
                   : null}
           </p>
-          <p className="text-muted-foreground">{schedule ?? "Nightly job not installed (db/install-nightly.sh)"}</p>
+          {schedule && <p className="text-muted-foreground">{schedule}</p>}
         </div>
       </div>
       {error && <p className="text-destructive">{error}</p>}

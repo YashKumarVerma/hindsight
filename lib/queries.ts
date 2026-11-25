@@ -238,8 +238,7 @@ export type AnalysisRun = {
   sessions_done: number; sessions_failed: number; cost_usd: number; error: string | null
 }
 
-export async function getInsights() {
-  const proposals = await q<Proposal>(`
+const proposalSql = (where: string) => `
     SELECT p.proposal_id::text, p.kind::text, p.name, p.title, p.description, p.rationale, p.draft, p.occurrence_count,
            p.confidence::text, p.status::text, p.created_at, p.finding_ids::text[] AS finding_ids,
            p.rebuilt_skill_md, p.rebuilt_base_sha, p.rebuilt_base_md, p.rebuilt_summary, p.rebuilt_at, p.previous_skill_md, p.applied_path, p.applied_at,
@@ -247,8 +246,11 @@ export async function getInsights() {
                        'title', (SELECT coalesce(nullif(s.custom_title, ''), s.ai_title) FROM claude.sessions s WHERE s.session_id::text = e ->> 'session_id')))
                      FROM jsonb_array_elements(p.evidence) e), '[]') AS evidence
     FROM claude.skill_proposals p
-    WHERE p.status <> 'superseded'
-    ORDER BY p.status = 'open' DESC, p.kind, array_length(p.finding_ids, 1) DESC NULLS LAST, p.occurrence_count DESC`)
+    WHERE ${where}
+    ORDER BY p.status = 'open' DESC, p.kind, array_length(p.finding_ids, 1) DESC NULLS LAST, p.occurrence_count DESC, p.proposal_id`
+
+export async function getInsights() {
+  const proposals = await q<Proposal>(proposalSql("p.status <> 'superseded'"))
   const findings = await q<Finding>(`
     SELECT f.finding_id::text, f.session_id, coalesce(nullif(s.custom_title, ''), s.ai_title, 'Untitled') AS session_title,
            f.skill_name, f.kind::text, f.title, f.detail, f.suggested_change, f.evidence_event_id::text, f.evidence_quote,
@@ -268,6 +270,24 @@ export async function getInsights() {
            (SELECT coalesce(sum(cost_usd), 0)::float FROM claude.analysis_runs) AS total_cost`)
   for (const p of proposals) p.disk = readSkill(p.name)
   return { proposals, findings, runs, stats }
+}
+
+export type ProposalDetail = { proposal: Proposal; findings: Finding[]; siblings: { proposal_id: string; name: string; status: string }[] }
+
+export async function getProposal(id: string): Promise<ProposalDetail | null> {
+  const [proposal] = await q<Proposal>(proposalSql("p.proposal_id = $1"), [id])
+  if (!proposal) return null
+  proposal.disk = readSkill(proposal.name)
+  const findings = await q<Finding>(`
+    SELECT f.finding_id::text, f.session_id, coalesce(nullif(s.custom_title, ''), s.ai_title, 'Untitled') AS session_title,
+           f.skill_name, f.kind::text, f.title, f.detail, f.suggested_change, f.evidence_event_id::text, f.evidence_quote,
+           f.confidence::text, f.status::text, f.created_at
+    FROM claude.skill_findings f JOIN claude.sessions s USING (session_id)
+    WHERE f.finding_id = ANY($1::bigint[]) ORDER BY array_position(ARRAY['high','medium','low'], f.confidence::text)`, [proposal.finding_ids])
+  // Same order as the Insights tab it came from (same kind and status), for Previous / Next.
+  const siblings = await q<{ proposal_id: string; name: string; status: string }>(
+    `SELECT proposal_id, name, status FROM (${proposalSql("p.status = $1::claude.review_status AND p.kind = $2::claude.proposal_kind")}) x`, [proposal.status, proposal.kind])
+  return { proposal, findings, siblings }
 }
 
 export type SessionInsight = { summary: string | null; analyzed_at: Date; findings: Finding[] }

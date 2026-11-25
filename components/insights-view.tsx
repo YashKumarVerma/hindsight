@@ -3,8 +3,8 @@
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useEffect, useMemo, useState } from "react"
-import { Check, ChevronRight, Copy, ExternalLink, FileDiff, FilePen, Lightbulb, Loader2, Play, RefreshCw, Wrench, X } from "lucide-react"
-import { SkillDiff, diffStats } from "@/components/skill-diff"
+import { Check, ChevronRight, ExternalLink, FilePen, Lightbulb, Loader2, Play, RefreshCw, Wrench, X } from "lucide-react"
+import { diffStats } from "@/components/skill-diff"
 import { ApplyChanges } from "@/components/apply-changes"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -67,31 +67,6 @@ function StatusButtons({ type, id, status, onDone }: { type: "proposal" | "findi
   )
 }
 
-function CopyButton({ text }: { text: string }) {
-  const [copied, setCopied] = useState(false)
-  return (
-    <Button
-      size="sm"
-      variant="ghost"
-      className="h-7"
-      onClick={async () => {
-        try {
-          await navigator.clipboard.writeText(text)
-          setCopied(true)
-          setTimeout(() => setCopied(false), 1500)
-        } catch {
-          setCopied(false)
-        }
-      }}
-    >
-      {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
-      {copied ? "Copied" : "Copy"}
-    </Button>
-  )
-}
-
-const home = (p: string) => p.replace(/^\/Users\/[^/]+/, "~")
-
 function DiffStat({ added, removed }: { added: number; removed: number }) {
   const total = added + removed
   const greens = total ? Math.round((added / total) * 5) : 0
@@ -108,118 +83,29 @@ function DiffStat({ added, removed }: { added: number; removed: number }) {
   )
 }
 
-function ProposalCard({ p, findingsById, onChange }: { p: Proposal; findingsById: Map<string, Finding>; onChange: () => void }) {
-  const linked = p.finding_ids.map((id) => findingsById.get(id)).filter(Boolean) as Finding[]
-  const [open, setOpen] = useState(false)
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+function ProposalCard({ p }: { p: Proposal }) {
   const isNew = p.kind === "new_skill"
-  const applied = p.status === "applied"
   const after = p.rebuilt_skill_md ?? (isNew ? p.draft : null)
-  const before = applied ? (p.previous_skill_md ?? "") : isNew ? "" : (p.rebuilt_base_md ?? p.disk?.text ?? "")
+  const before = p.status === "applied" ? (p.previous_skill_md ?? "") : isNew ? "" : (p.rebuilt_base_md ?? p.disk?.text ?? "")
   const stats = useMemo(() => (after ? diffStats(before, after) : null), [before, after])
-  const stale = !isNew && !applied && !!p.rebuilt_base_sha && !!p.disk?.sha && p.disk.sha !== p.rebuilt_base_sha
-  const missing = !isNew && !applied && p.disk?.text == null
-  const path = home(p.applied_path ?? p.disk?.realPath ?? `~/.claude/skills/${p.name}/SKILL.md`)
-
-  async function generate() {
-    setBusy(true)
-    setError(null)
-    const r = await fetch("/api/skills", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "rebuild", proposal_id: p.proposal_id }) })
-    setBusy(false)
-    if (r.ok) onChange()
-    else setError((await r.json().catch(() => ({}))).error ?? "Could not build the diff.")
-  }
-
   return (
-    <article className={cn("rounded-xl border bg-card", p.status !== "open" && !open && "opacity-75")}>
-      <div className="flex flex-wrap items-start gap-2 p-4">
-        <button className="group min-w-0 flex-1 basis-72 space-y-1 text-left" onClick={() => setOpen(!open)} aria-expanded={open}>
-          <div className="flex flex-wrap items-center gap-2">
-            <ChevronRight className={cn("size-4 shrink-0 text-muted-foreground transition-transform", open && "rotate-90")} />
-            <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-sm font-medium">{p.name}</code>
-            {isNew && <Badge variant="outline" className="border-emerald-600/40 text-emerald-700 dark:text-emerald-400">new skill</Badge>}
-            <ConfidenceBadge level={p.confidence} />
-            {stats ? <DiffStat {...stats} /> : <span className="text-xs text-muted-foreground">no diff yet</span>}
-            <span className="text-xs text-muted-foreground">
-              {isNew ? `seen in ${p.occurrence_count} conversations` : `${linked.length} findings from ${p.occurrence_count} conversation${p.occurrence_count === 1 ? "" : "s"}`}
-            </span>
-          </div>
-          <h3 className="pl-6 font-medium group-hover:underline">{p.title}</h3>
-          <p className="pl-6 text-sm text-muted-foreground">{isNew ? p.description : (p.rebuilt_summary ?? p.rationale)}</p>
-        </button>
-        <StatusButtons type="proposal" id={p.proposal_id} status={p.status} onDone={onChange} />
-      </div>
-
-      {open && (
-        <div className="space-y-3 border-t px-4 pt-3 pb-4">
-          {after ? (
-            <>
-              {stale && <p className="text-sm text-amber-700 dark:text-amber-400">SKILL.md changed after this diff was built. It shows the change against the older file; rebuild to diff against today&apos;s.</p>}
-              <SkillDiff before={before} after={after} path={path} />
-            </>
-          ) : (
-            <div className="flex flex-wrap items-center gap-3 rounded-lg border border-dashed p-3 text-sm">
-              <span className="min-w-0 flex-1 text-muted-foreground">
-                {missing ? "This skill isn't in ~/.claude/skills (it may come from a plugin), so there's no file to diff against." : "Claude merges these edits into your current SKILL.md to show the exact diff. One call, usually $0.05 to $0.30."}
-              </span>
-              {!missing && (
-                <Button size="sm" variant="outline" className="h-7" onClick={generate} disabled={busy}>
-                  {busy ? <Loader2 className="size-3.5 animate-spin" /> : <FileDiff className="size-3.5" />}{busy ? "Building the diff…" : "Show diff"}
-                </Button>
-              )}
-            </div>
-          )}
-          {(stale || (after && !isNew && !applied)) && !busy && (
-            <button className="text-xs text-muted-foreground underline-offset-4 hover:text-foreground hover:underline" onClick={generate}>Rebuild the diff</button>
-          )}
-          {error && <p className="text-sm text-destructive">{error}</p>}
-          {p.rationale && (
-            <div className="text-sm"><span className="font-medium">Why: </span>{p.rationale}</div>
-          )}
-          {!isNew && p.draft && (
-            <Collapsible>
-              <div className="flex items-center justify-between">
-                <CollapsibleTrigger className="text-sm text-muted-foreground hover:text-foreground hover:underline">Edit instructions from the analysis</CollapsibleTrigger>
-                <CopyButton text={p.draft} />
-              </div>
-              <CollapsibleContent>
-                <div className="mt-2 max-h-[24rem] overflow-auto rounded-lg border bg-muted/30 p-4">
-                  <Markdown className="text-sm leading-6">{p.draft}</Markdown>
-                </div>
-              </CollapsibleContent>
-            </Collapsible>
-          )}
-          {linked.length > 0 && (
-            <Collapsible>
-              <CollapsibleTrigger className="text-sm text-muted-foreground hover:text-foreground hover:underline">Based on {linked.length} findings</CollapsibleTrigger>
-              <CollapsibleContent>
-                <ul className="mt-2 space-y-1.5 text-sm">
-                  {linked.map((f) => (
-                    <li key={f.finding_id} className="flex gap-2">
-                      <span className="text-muted-foreground">#{f.finding_id}</span>
-                      <span className="min-w-0 flex-1">{f.title}</span>
-                      {f.evidence_event_id && (
-                        <Link className="shrink-0 text-xs text-muted-foreground underline underline-offset-4 hover:text-foreground" href={`/s/${f.session_id}?focus=${f.evidence_event_id}`}>evidence</Link>
-                      )}
-                    </li>
-                  ))}
-                </ul>
-              </CollapsibleContent>
-            </Collapsible>
-          )}
-          {isNew && p.evidence.length > 0 && (
-            <div className="flex flex-wrap gap-1.5">
-              {p.evidence.map((e) => (
-                <Link key={e.session_id} href={`/s/${e.session_id}`} title={e.note}>
-                  <Badge variant="outline" className="max-w-72 hover:bg-muted"><span className="truncate">{e.title ?? e.session_id.slice(0, 8)}</span></Badge>
-                </Link>
-              ))}
-            </div>
-          )}
+    <Link
+      href={`/insights/proposals/${p.proposal_id}`}
+      className={cn("group flex items-center gap-4 rounded-xl border bg-card p-4 transition-colors hover:border-foreground/25 hover:bg-muted/40", p.status !== "open" && "opacity-80")}
+    >
+      <div className="min-w-0 flex-1 space-y-1.5">
+        <div className="flex flex-wrap items-center gap-2">
+          <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs font-medium">{p.name}</code>
+          {isNew && <Badge variant="outline" className="border-emerald-600/40 text-emerald-700 dark:text-emerald-400">new skill</Badge>}
+          {p.status !== "open" && <Badge variant={p.status === "applied" ? "default" : "outline"}>{p.status}</Badge>}
+          {stats ? <DiffStat {...stats} /> : <span className="text-xs text-muted-foreground">no diff yet</span>}
+          <span className="text-xs text-muted-foreground">{p.confidence} confidence</span>
         </div>
-      )}
-    </article>
+        <h3 className="font-medium group-hover:underline">{p.title}</h3>
+        <p className="line-clamp-2 text-sm text-muted-foreground">{isNew ? p.description : (p.rebuilt_summary ?? p.rationale)}</p>
+      </div>
+      <ChevronRight className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
+    </Link>
   )
 }
 
@@ -284,7 +170,6 @@ export function InsightsView({ proposals, findings, runs, stats }: Props) {
     setTimeout(() => { setStarting(null); router.refresh() }, 1500)
   }
 
-  const findingsById = useMemo(() => new Map(findings.map((f) => [f.finding_id, f])), [findings])
   const match = (status: string) => statusFilter === "all" || status === statusFilter
   const updates = proposals.filter((p) => p.kind === "skill_update" && match(p.status))
   const newSkills = proposals.filter((p) => p.kind === "new_skill" && match(p.status))
@@ -357,14 +242,14 @@ export function InsightsView({ proposals, findings, runs, stats }: Props) {
       </div>
 
       {tab === "updates" && (
-        <div className="space-y-4">
-          {updates.map((p) => <ProposalCard key={p.proposal_id} p={p} findingsById={findingsById} onChange={refresh} />)}
+        <div className="space-y-2">
+          {updates.map((p) => <ProposalCard key={p.proposal_id} p={p} />)}
           {updates.length === 0 && <p className="py-10 text-center text-sm text-muted-foreground">No {statusFilter === "all" ? "" : statusFilter} skill updates. Run “Refresh proposals” after analysing conversations.</p>}
         </div>
       )}
       {tab === "new" && (
-        <div className="space-y-4">
-          {newSkills.map((p) => <ProposalCard key={p.proposal_id} p={p} findingsById={findingsById} onChange={refresh} />)}
+        <div className="space-y-2">
+          {newSkills.map((p) => <ProposalCard key={p.proposal_id} p={p} />)}
           {newSkills.length === 0 && <p className="py-10 text-center text-sm text-muted-foreground">No {statusFilter === "all" ? "" : statusFilter} new-skill proposals. A workflow needs to repeat in at least two conversations to show up here.</p>}
         </div>
       )}

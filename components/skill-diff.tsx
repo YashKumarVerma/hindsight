@@ -48,7 +48,7 @@ function hunks(before: string, after: string, context: number): Hunk[] {
   })
 }
 
-export function SkillDiff({ before, after, path, className }: { before: string; after: string; path: string; className?: string }) {
+export function SkillDiff({ before, after, path, className, fill = false }: { before: string; after: string; path: string; className?: string; fill?: boolean }) {
   const [whole, setWhole] = useState(false)
   const isNew = before === ""
   const shown = useMemo(() => hunks(before, after, whole ? 100_000 : 3), [before, after, whole])
@@ -71,11 +71,17 @@ export function SkillDiff({ before, after, path, className }: { before: string; 
       {shown.length === 0 ? (
         <p className="p-3 text-sm text-muted-foreground">The rebuilt file is identical to the current one.</p>
       ) : (
-        <div className="max-h-[40rem] overflow-auto font-mono text-xs leading-5">
-          <table className="w-full border-collapse">
+        <div className={cn("overflow-auto font-mono text-xs leading-5", !fill && "max-h-[40rem]")}>
+          <table className="w-full table-fixed border-collapse">
+            <colgroup>
+              {!isNew && <col className="w-11" />}
+              <col className="w-11" />
+              <col className="w-5" />
+              <col />
+            </colgroup>
             <tbody>
               {shown.map((h, i) => (
-                <HunkRows key={i} h={h} showHeader={!whole && !isNew} />
+                <HunkRows key={i} h={h} showHeader={!whole && !isNew} showOld={!isNew} />
               ))}
             </tbody>
           </table>
@@ -85,12 +91,12 @@ export function SkillDiff({ before, after, path, className }: { before: string; 
   )
 }
 
-function HunkRows({ h, showHeader }: { h: Hunk; showHeader: boolean }) {
+function HunkRows({ h, showHeader, showOld }: { h: Hunk; showHeader: boolean; showOld: boolean }) {
   return (
     <>
       {showHeader && (
         <tr className="bg-sky-500/10 text-muted-foreground">
-          <td colSpan={4} className="px-3 py-0.5">{h.header}</td>
+          <td colSpan={showOld ? 4 : 3} className="px-3 py-0.5">{h.header}</td>
         </tr>
       )}
       {h.rows.map((r, j) => (
@@ -101,9 +107,9 @@ function HunkRows({ h, showHeader }: { h: Hunk; showHeader: boolean }) {
             r.kind === "-" && "bg-red-500/10",
           )}
         >
-          <td className={cn("w-10 select-none border-r px-2 text-right align-top text-muted-foreground/70", r.kind === "+" && "bg-emerald-500/15", r.kind === "-" && "bg-red-500/15")}>{r.oldNo ?? ""}</td>
-          <td className={cn("w-10 select-none border-r px-2 text-right align-top text-muted-foreground/70", r.kind === "+" && "bg-emerald-500/15", r.kind === "-" && "bg-red-500/15")}>{r.newNo ?? ""}</td>
-          <td className={cn("w-5 select-none text-center align-top", r.kind === "+" && "text-emerald-700 dark:text-emerald-400", r.kind === "-" && "text-red-700 dark:text-red-400")}>{r.kind === " " ? "" : r.kind === "-" ? "−" : "+"}</td>
+          {showOld && <td className={cn("select-none border-r px-2 text-right align-top text-muted-foreground/70", r.kind === "+" && "bg-emerald-500/15", r.kind === "-" && "bg-red-500/15")}>{r.oldNo ?? ""}</td>}
+          <td className={cn("select-none border-r px-2 text-right align-top text-muted-foreground/70", r.kind === "+" && "bg-emerald-500/15", r.kind === "-" && "bg-red-500/15")}>{r.newNo ?? ""}</td>
+          <td className={cn("select-none text-center align-top", r.kind === "+" && "text-emerald-700 dark:text-emerald-400", r.kind === "-" && "text-red-700 dark:text-red-400")}>{r.kind === " " ? "" : r.kind === "-" ? "−" : "+"}</td>
           <td className="whitespace-pre-wrap break-words pr-3">
             {r.words
               ? r.words.map((w, k) => (

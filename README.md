@@ -15,7 +15,7 @@ Claude Code keeps every session as a JSONL transcript under `~/.claude/projects`
 | Dashboard | Every conversation with prompts, replies, tool calls, subagents, skills used, cost and whether it has been analysed. Filter, sort, and start an analysis from any row. |
 | Conversations | A claude.ai-style timeline: prompts, replies, tool calls (details load on demand), skill invocations and subagent threads. |
 | Search (⌘K) | Results grouped by conversation. ↵ jumps to the exact message, ⌘↵ opens the conversation. Skill invocations rank first. |
-| Insights | Proposed skill updates and new skills, each opening to a git-style diff of its `SKILL.md` (line numbers, hunks, changed words highlighted, whole-file toggle). Findings per skill with quoted evidence. Accept or dismiss them. |
+| Insights | Proposed skill updates and new skills as a short list. Each opens its own page with a git-style diff of its `SKILL.md` (line numbers, hunks, changed words highlighted, whole-file toggle), the evidence behind it, and Accept, Apply and Undo in one place. Findings per skill with quoted evidence. Accept or dismiss them. |
 | Insights › Apply changes | Accepted proposals become real `SKILL.md` edits: Rebuild merges the change into the current file with one Claude call, you review the diff, Apply writes it, Undo restores the previous file. |
 | Analysis runs | Every analysis call with tokens, cost and duration, a cost estimate for what's left, and your Claude plan usage with a forecast of when the 5-hour and weekly windows run out. |
 | Sync history | Past ingest runs, with a Sync now button. |

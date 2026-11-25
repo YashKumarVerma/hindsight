@@ -98,7 +98,7 @@ export default async function Home() {
     <div className="flex min-h-svh flex-col">
       <header className="flex items-center gap-2 border-b px-4 py-2.5">
         <SidebarTrigger />
-        <h1 className="text-sm font-medium">Overview</h1>
+        <h1 className="text-sm font-medium">Dashboard</h1>
         {o.last_ingest && (
           <span className="ml-auto text-xs text-muted-foreground">
             Last ingest {new Date(o.last_ingest).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })}

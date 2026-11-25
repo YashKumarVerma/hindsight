@@ -10,6 +10,7 @@ import { SessionList } from "@/components/session-list"
 import { NavViews, NavViewsList } from "@/components/nav-views"
 import { SearchDialog } from "@/components/search-dialog"
 import { SyncStatus } from "@/components/sync-status"
+import { ThemeToggle, themeScript } from "@/components/theme-toggle"
 import { listSessions } from "@/lib/queries"
 import "./globals.css"
 
@@ -31,16 +32,22 @@ const SessionsFallback = () => (
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}>
+    <html lang="en" className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`} suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: themeScript }} />
+      </head>
       <body className="min-h-full font-sans">
         <TooltipProvider>
           <SidebarProvider>
             <Sidebar collapsible="icon">
               <SidebarHeader>
-                <Link href="/dashboard" className="flex h-8 items-center gap-2 overflow-hidden px-2 font-semibold group-data-[collapsible=icon]:px-1.5">
-                  <MessagesSquare className="size-4 shrink-0" />
-                  <span className="truncate group-data-[collapsible=icon]:hidden">Hindsight</span>
-                </Link>
+                <div className="flex items-center">
+                  <Link href="/dashboard" className="flex h-8 min-w-0 flex-1 items-center gap-2 overflow-hidden px-2 font-semibold group-data-[collapsible=icon]:px-1.5">
+                    <MessagesSquare className="size-4 shrink-0" />
+                    <span className="truncate group-data-[collapsible=icon]:hidden">Hindsight</span>
+                  </Link>
+                  <span className="group-data-[collapsible=icon]:hidden"><ThemeToggle /></span>
+                </div>
                 <div className="group-data-[collapsible=icon]:hidden">
                   <SearchDialog />
                 </div>

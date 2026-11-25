@@ -16,13 +16,19 @@ export const themeScript = `(() => {
   matchMedia("(prefers-color-scheme: dark)").addEventListener("change", apply)
 })()`
 
+// "system" forgets the saved choice and follows the OS again.
+export function setTheme(theme: "dark" | "light" | "system") {
+  try {
+    if (theme === "system") localStorage.removeItem("theme")
+    else localStorage.setItem("theme", theme)
+  } catch {}
+  const dark = theme === "system" ? matchMedia("(prefers-color-scheme: dark)").matches : theme === "dark"
+  document.documentElement.classList.toggle("dark", dark)
+  document.documentElement.style.colorScheme = dark ? "dark" : "light"
+}
+
 export function ThemeToggle() {
-  function toggle() {
-    const dark = !document.documentElement.classList.contains("dark")
-    try { localStorage.setItem("theme", dark ? "dark" : "light") } catch {}
-    document.documentElement.classList.toggle("dark", dark)
-    document.documentElement.style.colorScheme = dark ? "dark" : "light"
-  }
+  const toggle = () => setTheme(document.documentElement.classList.contains("dark") ? "light" : "dark")
   return (
     <Button variant="ghost" size="icon" className="size-7 shrink-0" onClick={toggle} title="Toggle dark mode" aria-label="Toggle dark mode">
       <Sun className="size-4 dark:hidden" />

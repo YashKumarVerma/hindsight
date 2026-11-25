@@ -18,6 +18,7 @@ type Props = {
   findings: Finding[]
   runs: AnalysisRun[]
   stats: { analyzed: number; pending: number; total_cost: number }
+  initialTab?: string
 }
 type Tab = "updates" | "new" | "findings" | "apply"
 type StatusFilter = "open" | "accepted" | "applied" | "dismissed" | "all"
@@ -146,9 +147,9 @@ export function FindingCard({ f, onChange }: { f: Finding; onChange: () => void 
   )
 }
 
-export function InsightsView({ proposals, findings, runs, stats }: Props) {
+export function InsightsView({ proposals, findings, runs, stats, initialTab }: Props) {
   const router = useRouter()
-  const [tab, setTab] = useState<Tab>("updates")
+  const [tab, setTab] = useState<Tab>((["updates", "new", "findings", "apply"] as const).find((t) => t === initialTab) ?? "updates")
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("open")
   const [starting, setStarting] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)

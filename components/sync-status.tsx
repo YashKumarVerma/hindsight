@@ -48,6 +48,13 @@ export function SyncStatus() {
     return () => { clearTimeout(first); clearInterval(t) }
   }, [load, running])
 
+  // The ⌘K :sync command starts a sync elsewhere; pick it up straight away.
+  useEffect(() => {
+    const onStart = () => { setStarting(true); setTimeout(load, 1500) }
+    window.addEventListener("hindsight:sync-started", onStart)
+    return () => window.removeEventListener("hindsight:sync-started", onStart)
+  }, [load])
+
   // Near-realtime: while a tab is visible, ask once a minute; the server decides whether 5 minutes have passed.
   useEffect(() => {
     const tick = async () => {

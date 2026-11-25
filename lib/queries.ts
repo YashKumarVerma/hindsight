@@ -224,7 +224,7 @@ export type Proposal = {
   proposal_id: string; kind: "new_skill" | "skill_update"; name: string; title: string; description: string | null
   rationale: string | null; draft: string | null; occurrence_count: number; confidence: string; status: string
   created_at: Date; evidence: { session_id: string; note: string; title: string | null }[]; finding_ids: string[]
-  rebuilt_skill_md: string | null; rebuilt_base_sha: string | null; rebuilt_summary: string | null; rebuilt_at: Date | null
+  rebuilt_skill_md: string | null; rebuilt_base_sha: string | null; rebuilt_base_md: string | null; rebuilt_summary: string | null; rebuilt_at: Date | null
   previous_skill_md: string | null; applied_path: string | null; applied_at: Date | null
   disk?: SkillOnDisk | null
 }
@@ -242,7 +242,7 @@ export async function getInsights() {
   const proposals = await q<Proposal>(`
     SELECT p.proposal_id::text, p.kind::text, p.name, p.title, p.description, p.rationale, p.draft, p.occurrence_count,
            p.confidence::text, p.status::text, p.created_at, p.finding_ids::text[] AS finding_ids,
-           p.rebuilt_skill_md, p.rebuilt_base_sha, p.rebuilt_summary, p.rebuilt_at, p.previous_skill_md, p.applied_path, p.applied_at,
+           p.rebuilt_skill_md, p.rebuilt_base_sha, p.rebuilt_base_md, p.rebuilt_summary, p.rebuilt_at, p.previous_skill_md, p.applied_path, p.applied_at,
            coalesce((SELECT json_agg(json_build_object('session_id', e ->> 'session_id', 'note', e ->> 'note',
                        'title', (SELECT coalesce(nullif(s.custom_title, ''), s.ai_title) FROM claude.sessions s WHERE s.session_id::text = e ->> 'session_id')))
                      FROM jsonb_array_elements(p.evidence) e), '[]') AS evidence
@@ -266,7 +266,7 @@ export async function getInsights() {
               AND EXISTS (SELECT 1 FROM claude.messages m WHERE m.session_id = s.session_id AND m.kind = 'prompt' AND NOT m.is_inherited)
               AND (NOT s.is_analyzed OR s.ended_at > s.analyzed_at)) AS pending,
            (SELECT coalesce(sum(cost_usd), 0)::float FROM claude.analysis_runs) AS total_cost`)
-  for (const p of proposals) if (p.status === "accepted" || p.status === "applied") p.disk = readSkill(p.name)
+  for (const p of proposals) p.disk = readSkill(p.name)
   return { proposals, findings, runs, stats }
 }
 

@@ -1,7 +1,7 @@
 // Hindsight analyser: reviews past Claude Code conversations to improve skills.
 //   node scripts/analyze.ts sessions [--run <id>] [--limit N] [--session <uuid>] [--force] [--concurrency N] [--dry-run [--show]]
 //   node scripts/analyze.ts synthesize
-//   node scripts/analyze.ts rebuild --proposal <id>   (full SKILL.md with a proposal applied, for the Apply tab)
+//   node scripts/analyze.ts rebuild --proposal <id> | --pending   (full SKILL.md with a proposal applied, for the diff and Apply)
 //   node scripts/analyze.ts limits        (one tiny call to read the plan's usage windows)
 // Calls Claude through headless Claude Code (`claude -p`) on the existing login: no tools, no MCP,
 // no user settings/hooks, nothing written to ~/.claude/projects (so its runs never get ingested).
@@ -458,24 +458,27 @@ async function synthesize(runId: number) {
       const sessions = new Set(evidence.map((e) => e.session_id)).size
       if (sessions < 2) continue
       await client.query(`
-        INSERT INTO claude.skill_proposals (run_id, kind, name, title, description, rationale, draft, occurrence_count, evidence, confidence)
-        VALUES ($1, 'new_skill', $2, $3, $4, $5, $6, $7, $8, $9)`,
-        [runId, p.name, p.title, p.description, p.rationale, p.draft_skill_md, sessions, JSON.stringify(evidence), p.confidence])
+        INSERT INTO claude.skill_proposals (run_id, kind, name, title, description, rationale, draft, occurrence_count, evidence, confidence,
+                                            rebuilt_skill_md, rebuilt_summary, rebuilt_at)
+        VALUES ($1, 'new_skill', $2, $3, $4, $5, $6, $7, $8, $9, $10, 'New skill from the draft.', now())`,
+        [runId, p.name, p.title, p.description, p.rationale, p.draft_skill_md, sessions, JSON.stringify(evidence), p.confidence, p.draft_skill_md.trimEnd() + "\n"])
       kept++
     }
+    const updateIds: string[] = []
     for (const u of output.skill_updates) {
       const ids = u.finding_ids.map(String).filter((id) => knownFindings.has(id))
       const sessions = [...new Set(findings.filter((f) => ids.includes(f.finding_id)).map((f) => f.session_id))]
-      await client.query(`
+      const { rows } = await client.query<{ proposal_id: string }>(`
         INSERT INTO claude.skill_proposals (run_id, kind, name, title, rationale, draft, occurrence_count, evidence, finding_ids, confidence)
-        VALUES ($1, 'skill_update', $2, $3, $4, $5, $6, $7, $8, $9)`,
+        VALUES ($1, 'skill_update', $2, $3, $4, $5, $6, $7, $8, $9) RETURNING proposal_id::text`,
         [runId, u.skill_name, u.title, u.rationale, u.changes, sessions.length, JSON.stringify(sessions.map((s) => ({ session_id: s, note: "finding" }))), ids, u.confidence])
+      updateIds.push(rows[0].proposal_id)
       kept++
     }
     await client.query(`UPDATE claude.analysis_runs SET cost_usd = cost_usd + $2 WHERE run_id = $1`, [runId, cost])
     await finishCall(client, callId, result, { proposals: kept })
     await client.query("COMMIT")
-    return { newSkills: output.new_skills.length, updates: output.skill_updates.length, kept, cost, chars: prompt.length }
+    return { newSkills: output.new_skills.length, updates: output.skill_updates.length, kept, cost, chars: prompt.length, updateIds }
   } catch (e) {
     await client.query("ROLLBACK")
     await failCall(callId, e)
@@ -495,7 +498,7 @@ const REBUILD_SCHEMA = {
   required: ["skill_md", "summary"],
   properties: {
     skill_md: { type: "string", description: "The complete new SKILL.md, frontmatter included." },
-    summary: { type: "string", description: "One or two sentences on what changed, and any requested change skipped because the file already covers it." },
+    summary: { type: "string", description: "What the new file adds or changes and where, for a reader skimming a list: start with the change (\"Adds a ... rule to Process step 3; rewords ...\"), never with yourself. Mention any requested change skipped because the file already covers it." },
   },
 }
 const REBUILD_SYSTEM = `You edit one Claude Code skill file (SKILL.md). Apply the requested changes and return the complete new file.
@@ -511,7 +514,7 @@ async function rebuild(proposalId: string, runId: number) {
   if (!p) throw new Error(`Proposal ${proposalId} not found.`)
   if (p.kind === "new_skill") {
     if (!p.draft?.trim()) throw new Error("This proposal has no draft SKILL.md.")
-    await q(`UPDATE claude.skill_proposals SET rebuilt_skill_md = $2, rebuilt_base_sha = NULL, rebuilt_summary = 'New skill from the draft.', rebuilt_at = now() WHERE proposal_id = $1`, [proposalId, p.draft.trimEnd() + "\n"])
+    await q(`UPDATE claude.skill_proposals SET rebuilt_skill_md = $2, rebuilt_base_sha = NULL, rebuilt_base_md = NULL, rebuilt_summary = 'New skill from the draft.', rebuilt_at = now() WHERE proposal_id = $1`, [proposalId, p.draft.trimEnd() + "\n"])
     return { cost: 0 }
   }
   const file = skillFile(p.name)
@@ -535,11 +538,28 @@ async function rebuild(proposalId: string, runId: number) {
     await failCall(callId, e)
     throw e
   }
-  await q(`UPDATE claude.skill_proposals SET rebuilt_skill_md = $2, rebuilt_base_sha = $3, rebuilt_summary = $4, rebuilt_at = now() WHERE proposal_id = $1`,
-    [proposalId, result.output.skill_md.trimEnd() + "\n", sha(current), result.output.summary])
+  await q(`UPDATE claude.skill_proposals SET rebuilt_skill_md = $2, rebuilt_base_sha = $3, rebuilt_summary = $4, rebuilt_base_md = $5, rebuilt_at = now() WHERE proposal_id = $1`,
+    [proposalId, result.output.skill_md.trimEnd() + "\n", sha(current), result.output.summary, current])
   await q(`UPDATE claude.analysis_runs SET cost_usd = cost_usd + $2 WHERE run_id = $1`, [runId, result.cost])
   await finishCall(db, callId, result, {})
   return { cost: result.cost }
+}
+
+// Every update proposal gets its full SKILL.md up front so the UI can show a diff the moment it's opened.
+async function rebuildMany(ids: string[], runId: number) {
+  let next = 0
+  const worker = async () => {
+    while (next < ids.length) {
+      const id = ids[next++]
+      try {
+        const { cost } = await rebuild(id, runId)
+        console.log(`✓ rebuilt proposal ${id}, $${cost.toFixed(3)}`)
+      } catch (e) {
+        console.error(`✗ rebuild of proposal ${id}: ${(e as Error).message.slice(0, 300)}`)
+      }
+    }
+  }
+  await Promise.all([worker(), worker()])
 }
 
 // ---------------------------------------------------------------- CLI
@@ -561,12 +581,19 @@ async function main() {
   // Not under the analysis lock: one small call that only touches its own proposal.
   if (cmd === "rebuild") {
     const id = flag("proposal")
-    if (!id || !/^\d+$/.test(id)) throw new Error("rebuild needs --proposal <id>")
+    if (!has("pending") && (!id || !/^\d+$/.test(id))) throw new Error("rebuild needs --proposal <id> or --pending")
     const [{ run_id: runId }] = await q<{ run_id: number }>(`INSERT INTO claude.analysis_runs (kind, model) VALUES ('rebuild', $1) RETURNING run_id::int`, [MODEL])
     try {
-      const { cost } = await rebuild(id, runId)
+      if (has("pending")) {
+        const ids = (await q<{ proposal_id: string }>(`
+          SELECT proposal_id::text FROM claude.skill_proposals WHERE status IN ('open', 'accepted') AND rebuilt_skill_md IS NULL ORDER BY proposal_id`)).map((r) => r.proposal_id)
+        console.log(`${ids.length} proposal(s) without a diff`)
+        await rebuildMany(ids, runId)
+      } else {
+        const { cost } = await rebuild(id!, runId)
+        console.log(`rebuilt proposal ${id}, $${cost.toFixed(3)}`)
+      }
       await q(`UPDATE claude.analysis_runs SET status = 'success', finished_at = clock_timestamp() WHERE run_id = $1`, [runId])
-      console.log(`rebuilt proposal ${id}, $${cost.toFixed(3)}`)
     } catch (e) {
       await q(`UPDATE claude.analysis_runs SET status = 'failed', finished_at = clock_timestamp(), error = $2 WHERE run_id = $1`, [runId, (e as Error).message.slice(0, 4000)])
       throw e
@@ -595,6 +622,7 @@ async function main() {
     if (kind === "synthesis") {
       const r = await synthesize(runId)
       console.log(`proposed ${r.newSkills} new skills and ${r.updates} skill updates (${r.kept} stored), $${r.cost.toFixed(3)}, prompt ${r.chars} chars`)
+      await rebuildMany(r.updateIds, runId)
     } else {
       const only = flag("session")
       const limit = Number(flag("limit") ?? 1000)

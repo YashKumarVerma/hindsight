@@ -15,7 +15,7 @@ Claude Code keeps every session as a JSONL transcript under `~/.claude/projects`
 | Dashboard | Every conversation with prompts, replies, tool calls, subagents, skills used, cost and whether it has been analysed. Filter, sort, and start an analysis from any row. |
 | Conversations | A claude.ai-style timeline: prompts, replies, tool calls (details load on demand), skill invocations and subagent threads. |
 | Search (⌘K) | Results grouped by conversation. ↵ jumps to the exact message, ⌘↵ opens the conversation. Skill invocations rank first. |
-| Insights | Findings per skill and proposed new skills, each with quoted evidence. Accept or dismiss them. |
+| Insights | Proposed skill updates and new skills, each opening to a git-style diff of its `SKILL.md` (line numbers, hunks, changed words highlighted, whole-file toggle). Findings per skill with quoted evidence. Accept or dismiss them. |
 | Insights › Apply changes | Accepted proposals become real `SKILL.md` edits: Rebuild merges the change into the current file with one Claude call, you review the diff, Apply writes it, Undo restores the previous file. |
 | Analysis runs | Every analysis call with tokens, cost and duration, a cost estimate for what's left, and your Claude plan usage with a forecast of when the 5-hour and weekly windows run out. |
 | Sync history | Past ingest runs, with a Sync now button. |
@@ -59,11 +59,12 @@ node scripts/analyze.ts sessions --limit 10          # analyse 10 conversations 
 node scripts/analyze.ts sessions --session <uuid>    # one conversation (--force to redo)
 node scripts/analyze.ts sessions --dry-run --show    # print the prompts and a cost estimate, call nothing
 node scripts/analyze.ts synthesize                   # turn findings into skill change and new skill proposals
-node scripts/analyze.ts rebuild --proposal <id>      # full SKILL.md with one proposal applied (what the Apply tab runs)
+node scripts/analyze.ts rebuild --proposal <id>      # full SKILL.md with one proposal applied, for its diff
+node scripts/analyze.ts rebuild --pending            # build diffs for every open or accepted proposal missing one
 node scripts/analyze.ts limits                       # read your plan's usage windows (about $0.01)
 ```
 
-Each conversation is sent as your prompts, Claude's replies and the failed tool calls, plus the current `SKILL.md` of every skill it used. Successful tool calls are counted, not sent, which keeps prompts about a third smaller. One analysis runs at a time (Postgres advisory lock). Re-analysing replaces open findings and keeps the ones you accepted or dismissed. A new skill is proposed only when at least two conversations back it.
+Each conversation is sent as your prompts, Claude's replies and the failed tool calls, plus the current `SKILL.md` of every skill it used. Successful tool calls are counted, not sent, which keeps prompts about a third smaller. One analysis runs at a time (Postgres advisory lock). Re-analysing replaces open findings and keeps the ones you accepted or dismissed. A new skill is proposed only when at least two conversations back it. Synthesis then rebuilds every proposed update into a full `SKILL.md` (one call each, about $0.05 to $0.25), so each proposal's diff is ready the moment you open it.
 
 Applying is guarded: only accepted proposals, only skills in `~/.claude/skills` (symlinked skills are written in their target repo), never over a `SKILL.md` that changed since the rebuild, and a new skill never overwrites an existing one. The previous file is kept in Postgres for Undo.
 

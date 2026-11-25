@@ -1,47 +1,15 @@
 "use client"
 
-import { useMemo, useState } from "react"
-import { structuredPatch } from "diff"
+import { useState } from "react"
 import { FilePen, Loader2, RotateCcw, Sparkles, Undo2 } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
+import { SkillDiff } from "@/components/skill-diff"
 import type { Proposal } from "@/lib/queries"
-import { cn } from "@/lib/utils"
 
 const fmt = (d: Date | string | null) => (d ? new Date(d).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "")
 const home = (p: string) => p.replace(/^\/Users\/[^/]+/, "~")
-
-function Diff({ before, after }: { before: string; after: string }) {
-  const hunks = useMemo(() => structuredPatch("SKILL.md", "SKILL.md", before, after, "", "", { context: 3 }).hunks, [before, after])
-  const added = hunks.reduce((n, h) => n + h.lines.filter((l) => l[0] === "+").length, 0)
-  const removed = hunks.reduce((n, h) => n + h.lines.filter((l) => l[0] === "-").length, 0)
-  if (!hunks.length) return <p className="text-sm text-muted-foreground">No change to the file.</p>
-  return (
-    <div className="space-y-1.5">
-      <div className="text-xs text-muted-foreground"><span className="text-emerald-700 dark:text-emerald-400">+{added}</span> <span className="text-destructive">−{removed}</span> lines</div>
-      <div className="max-h-[36rem] overflow-auto rounded-lg border font-mono text-xs leading-5">
-        {hunks.map((h, i) => (
-          <div key={i}>
-            <div className="sticky top-0 bg-muted px-3 py-0.5 text-muted-foreground">@@ line {h.oldStart} @@</div>
-            {h.lines.map((l, j) => (
-              <div
-                key={j}
-                className={cn(
-                  "px-3 whitespace-pre-wrap break-words",
-                  l[0] === "+" && "bg-emerald-500/15",
-                  l[0] === "-" && "bg-destructive/15 text-muted-foreground line-through decoration-destructive/40",
-                )}
-              >
-                <span className="mr-2 select-none opacity-50">{l[0] === " " ? " " : l[0]}</span>{l.slice(1) || " "}
-              </div>
-            ))}
-          </div>
-        ))}
-      </div>
-    </div>
-  )
-}
 
 function ApplyCard({ p, onChange }: { p: Proposal; onChange: () => void }) {
   const [busy, setBusy] = useState<string | null>(null)
@@ -114,7 +82,7 @@ function ApplyCard({ p, onChange }: { p: Proposal; onChange: () => void }) {
         <Collapsible defaultOpen={ready}>
           <CollapsibleTrigger className="text-sm font-medium hover:underline">{applied ? "What was changed" : "Changes to the file"}</CollapsibleTrigger>
           <CollapsibleContent className="mt-2">
-            <Diff before={(applied ? p.previous_skill_md : disk?.text) ?? ""} after={p.rebuilt_skill_md} />
+            <SkillDiff before={(applied ? p.previous_skill_md : isNew ? "" : (p.rebuilt_base_md ?? disk?.text)) ?? ""} after={p.rebuilt_skill_md} path={home(p.applied_path ?? disk?.realPath ?? p.name)} />
           </CollapsibleContent>
         </Collapsible>
       )}

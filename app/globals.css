@@ -49,6 +49,11 @@
 }
 
 :root {
+  --viz-1: #cde2fb;
+  --viz-2: #86b6ef;
+  --viz-3: #3987e5;
+  --viz-4: #1c5cab;
+  --viz-bar: #2a78d6;
   --background: oklch(1 0 0);
   --foreground: oklch(0.145 0 0);
   --card: oklch(1 0 0);
@@ -84,6 +89,11 @@
 }
 
 .dark {
+  --viz-1: #104281;
+  --viz-2: #1c5cab;
+  --viz-3: #3987e5;
+  --viz-4: #86b6ef;
+  --viz-bar: #3987e5;
   --background: oklch(0.145 0 0);
   --foreground: oklch(0.985 0 0);
   --card: oklch(0.205 0 0);

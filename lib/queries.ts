@@ -501,3 +501,66 @@ export async function getRateLimits(): Promise<RateLimits> {
   }
   return { windows, overage_status: latest.overage_status, checked_at: latest.captured_at, snapshots: rows.length }
 }
+
+// ---------------------------------------------------------------- activity (Overview)
+export type DayRow = { day: string; prompts: number; tool_calls: number; replies: number; output_tokens: number; sessions: number; cost: number; lines: number }
+export type Activity = {
+  tz: string
+  daily: DayRow[]
+  punch: { dow: number; hour: number; prompts: number }[]
+  tokens: { input: number; output: number; cache_read: number; cache_write: number; thinking: number }
+  words: { yours: number; claude: number }
+  lines: { added: number; removed: number }
+  models: { model: string; responses: number; output_tokens: number }[]
+  projects: { project: string; prompts: number; sessions: number }[]
+  biggest: { session_id: string; title: string; prompts: number; tool_calls: number } | null
+  busiest_tools: { session_id: string; title: string; tool_calls: number } | null
+}
+
+const TZ = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"
+const typed = "kind = 'prompt' AND NOT is_inherited AND NOT is_sidechain"
+
+export async function getActivity(): Promise<Activity> {
+  const daily = await q<DayRow>(`
+    WITH m AS (
+      SELECT (occurred_at AT TIME ZONE $1)::date AS day,
+             count(*) FILTER (WHERE ${typed})::int AS prompts,
+             count(*) FILTER (WHERE kind = 'assistant_tool_use')::int AS tool_calls,
+             count(*) FILTER (WHERE kind = 'assistant_text')::int AS replies
+      FROM claude.messages WHERE NOT is_inherited AND occurred_at IS NOT NULL GROUP BY 1),
+    t AS (SELECT (created_at AT TIME ZONE $1)::date AS day, sum(output_tokens)::float AS output_tokens FROM claude.api_responses GROUP BY 1),
+    s AS (SELECT (started_at AT TIME ZONE $1)::date AS day, count(*)::int AS sessions, sum(cost_usd)::float AS cost,
+                 sum(coalesce(lines_added, 0) + coalesce(lines_removed, 0))::int AS lines
+          FROM claude.sessions GROUP BY 1)
+    SELECT to_char(g, 'YYYY-MM-DD') AS day, coalesce(m.prompts, 0) AS prompts, coalesce(m.tool_calls, 0) AS tool_calls,
+           coalesce(m.replies, 0) AS replies, coalesce(t.output_tokens, 0) AS output_tokens, coalesce(s.sessions, 0) AS sessions,
+           coalesce(s.cost, 0) AS cost, coalesce(s.lines, 0) AS lines
+    FROM generate_series((SELECT min(day) FROM m WHERE prompts > 0), (now() AT TIME ZONE $1)::date, interval '1 day') g
+    LEFT JOIN m ON m.day = g::date LEFT JOIN t ON t.day = g::date LEFT JOIN s ON s.day = g::date
+    ORDER BY g`, [TZ])
+  const punch = await q<{ dow: number; hour: number; prompts: number }>(`
+    SELECT extract(isodow FROM occurred_at AT TIME ZONE $1)::int AS dow, extract(hour FROM occurred_at AT TIME ZONE $1)::int AS hour, count(*)::int AS prompts
+    FROM claude.messages WHERE ${typed} GROUP BY 1, 2`, [TZ])
+  const [tokens] = await q<Activity["tokens"]>(`
+    SELECT coalesce(sum(input_tokens), 0)::float AS input, coalesce(sum(output_tokens), 0)::float AS output,
+           coalesce(sum(cache_read_input_tokens), 0)::float AS cache_read, coalesce(sum(cache_creation_input_tokens), 0)::float AS cache_write,
+           coalesce(sum(thinking_tokens), 0)::float AS thinking
+    FROM claude.api_responses`)
+  const [words] = await q<Activity["words"]>(`
+    SELECT coalesce(sum(array_length(regexp_split_to_array(btrim(text), '\\s+'), 1)) FILTER (WHERE ${typed}), 0)::int AS yours,
+           coalesce(sum(array_length(regexp_split_to_array(btrim(text), '\\s+'), 1)) FILTER (WHERE kind = 'assistant_text' AND NOT is_inherited), 0)::int AS claude
+    FROM claude.messages WHERE (${typed}) OR (kind = 'assistant_text' AND NOT is_inherited)`)
+  const [lines] = await q<Activity["lines"]>(`SELECT coalesce(sum(lines_added), 0)::int AS added, coalesce(sum(lines_removed), 0)::int AS removed FROM claude.sessions`)
+  const models = await q<Activity["models"][number]>(`
+    SELECT model, count(*)::int AS responses, coalesce(sum(output_tokens), 0)::float AS output_tokens
+    FROM claude.api_responses WHERE model IS NOT NULL AND model <> '<synthetic>' GROUP BY 1 ORDER BY 3 DESC`)
+  const projects = await q<Activity["projects"][number]>(`
+    SELECT p.dir_name AS project, count(*) FILTER (WHERE m.kind = 'prompt' AND NOT m.is_inherited AND NOT m.is_sidechain)::int AS prompts, count(DISTINCT s.session_id)::int AS sessions
+    FROM claude.sessions s JOIN claude.projects p USING (project_id) LEFT JOIN claude.messages m ON m.session_id = s.session_id
+    GROUP BY 1 ORDER BY 2 DESC LIMIT 8`)
+  const [biggest] = await q<NonNullable<Activity["biggest"]>>(`
+    SELECT session_id, coalesce(title, (SELECT CASE WHEN length(btrim(m.text)) > 70 THEN left(btrim(m.text), 69) || '…' ELSE btrim(m.text) END FROM claude.messages m WHERE m.session_id = v.session_id AND m.kind = 'prompt' AND NOT m.is_inherited ORDER BY m.occurred_at LIMIT 1), 'Untitled') AS title, human_messages::int AS prompts, tool_calls::int FROM claude.v_session_summary v ORDER BY human_messages DESC NULLS LAST LIMIT 1`)
+  const [busiest_tools] = await q<NonNullable<Activity["busiest_tools"]>>(`
+    SELECT session_id, coalesce(title, (SELECT CASE WHEN length(btrim(m.text)) > 70 THEN left(btrim(m.text), 69) || '…' ELSE btrim(m.text) END FROM claude.messages m WHERE m.session_id = v.session_id AND m.kind = 'prompt' AND NOT m.is_inherited ORDER BY m.occurred_at LIMIT 1), 'Untitled') AS title, tool_calls::int FROM claude.v_session_summary v ORDER BY tool_calls DESC NULLS LAST LIMIT 1`)
+  return { tz: TZ, daily, punch, tokens, words, lines, models, projects, biggest: biggest ?? null, busiest_tools: busiest_tools ?? null }
+}

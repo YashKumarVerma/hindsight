@@ -105,7 +105,7 @@ export default async function Home() {
           </span>
         )}
       </header>
-      <div className="mx-auto w-full max-w-6xl space-y-6 px-4 py-8">
+      <div className="mx-auto w-full max-w-6xl space-y-6 px-4 py-8 sm:px-6 lg:px-10">
         <div>
           <h2 className="text-2xl font-semibold tracking-tight">Your Claude Code conversations</h2>
           <p className="mt-1 text-sm text-muted-foreground">

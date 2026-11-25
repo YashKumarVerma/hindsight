@@ -91,7 +91,7 @@ export function DashboardTable({ rows }: { rows: DashboardRow[] }) {
   const select = "h-9 rounded-md border bg-background px-2.5 text-sm"
 
   return (
-    <div className="space-y-5 px-4 py-6">
+    <div className="mx-auto w-full max-w-[96rem] space-y-5 px-4 py-6 sm:px-6 lg:px-10">
       <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
         {[
           ["Conversations", n(totals.conversations)],

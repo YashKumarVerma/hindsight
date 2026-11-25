@@ -85,7 +85,7 @@ export function SearchDialog() {
   const isCmd = query.startsWith(":")
 
   useEffect(() => {
-    if (!open || isCmd) return
+    if (!open || isCmd || !query.trim()) return
     const ctrl = new AbortController()
     const t = setTimeout(async () => {
       setLoading(true)
@@ -112,6 +112,8 @@ export function SearchDialog() {
 
   const ctx: CommandCtx = { go, pathname, toggleSidebar, fail: (msg) => { setOpen(true); setCmdError(msg) } }
   const commands = isCmd ? matchCommands(query, ctx) : []
+  // Spotlight-style: nothing until you type, so opening ⌘K is quiet.
+  const shown = isCmd || !query.trim() ? [] : groups
   const runCommand = async (c: PaletteCommand) => {
     setCmdError(null)
     setOpen(false)
@@ -149,11 +151,15 @@ export function SearchDialog() {
         <span className="truncate">Search conversations</span>
         <kbd className="ml-auto rounded border bg-muted px-1.5 font-mono text-[10px]">⌘K</kbd>
       </button>
-      <CommandDialog open={open} onOpenChange={(o) => { setOpen(o); if (!o && query.startsWith(":")) setQuery("") }} title="Search" description="Find conversations by skill, prompt, reply or title" className="sm:max-w-2xl">
+      <CommandDialog open={open} onOpenChange={(o) => { setOpen(o); if (!o && query.startsWith(":")) setQuery("") }} title="Search" description="Find conversations by skill, prompt, reply or title" className="sm:max-w-xl">
         <Command shouldFilter={false} value={selected} onValueChange={setSelected} onKeyDownCapture={onKeyDown}>
-          <CommandInput placeholder="Search skills, prompts, replies and titles. Type : for commands" value={query} onValueChange={onQuery} />
+          <CommandInput placeholder="Search conversations" value={query} onValueChange={onQuery} />
           <CommandList className="max-h-[65vh]">
-            <CommandEmpty>{isCmd ? `No command starts with “${query.slice(1)}”. Type : to see them all.` : loading ? "Searching…" : query ? `No conversation mentions “${query}”.` : "No skill invocations yet."}</CommandEmpty>
+            <CommandEmpty className="px-3 py-3 text-left text-xs text-muted-foreground">
+              {!query.trim()
+                ? <>Search by skill, words you typed, Claude&apos;s replies or a title. Type <kbd className="rounded border bg-muted px-1 font-mono">:</kbd> for commands.</>
+                : isCmd ? `No command starts with “${query.slice(1)}”.` : loading ? "Searching…" : `Nothing mentions “${query}”.`}
+            </CommandEmpty>
             {isCmd && commands.length > 0 && (
               <CommandGroup heading="Commands">
                 {commands.map((c) => (
@@ -161,15 +167,11 @@ export function SearchDialog() {
                     <c.icon className="text-muted-foreground" />
                     <code className="font-mono text-sm">:{c.name}</code>
                     <span className="flex-1 truncate text-muted-foreground">{c.hint}</span>
-                    {c.aliases && <span className="hidden shrink-0 font-mono text-xs text-muted-foreground sm:inline">{c.aliases.map((a) => `:${a}`).join(" ")}</span>}
                   </CommandItem>
                 ))}
               </CommandGroup>
             )}
-            {!isCmd && !query && groups.length > 0 && (
-              <div className="px-3 pt-2 text-xs text-muted-foreground">Recent conversations that loaded a skill</div>
-            )}
-            {!isCmd && groups.map((g) => (
+            {shown.map((g) => (
               <CommandGroup
                 key={g.session_id}
                 heading={
@@ -196,17 +198,12 @@ export function SearchDialog() {
             ))}
           </CommandList>
           {cmdError && <p className="border-t px-3 py-2 text-xs text-destructive">{cmdError}</p>}
-          <div className="flex gap-4 border-t px-3 py-2 text-[11px] text-muted-foreground">
-            {isCmd ? (
-              <span><kbd className="font-mono">↵</kbd> run the command</span>
-            ) : (
-              <>
-                <span><kbd className="font-mono">↵</kbd> jump to that message</span>
-                <span className="hidden sm:inline"><kbd className="font-mono">⌘↵</kbd> open the conversation from the top</span>
-                <span className="ml-auto"><kbd className="font-mono">:</kbd> commands</span>
-              </>
-            )}
-          </div>
+          {shown.length > 0 && (
+            <div className="flex gap-4 border-t px-3 py-1.5 text-[11px] text-muted-foreground">
+              <span><kbd className="font-mono">↵</kbd> go to message</span>
+              <span><kbd className="font-mono">⌘↵</kbd> open conversation</span>
+            </div>
+          )}
         </Command>
       </CommandDialog>
     </>

@@ -9,8 +9,8 @@ import { getSettings } from "@/lib/settings"
 //   { action: "session", session_id } -> one conversation; returns run_id so the UI can open the run page
 //   { action: "sessions" | "synthesize" | "all" } -> all pending conversations / proposals / both
 export async function POST(req: Request) {
-  const { action, session_id, session_ids, pattern, patterns, run_id, when, until_reset } = (await req.json().catch(() => ({}))) as {
-    action?: string; session_id?: string; session_ids?: string[]; pattern?: string; patterns?: string[]; run_id?: number; when?: string; until_reset?: boolean
+  const { action, session_id, session_ids, pattern, patterns, run_id, when } = (await req.json().catch(() => ({}))) as {
+    action?: string; session_id?: string; session_ids?: string[]; pattern?: string; patterns?: string[]; run_id?: number; when?: string
   }
   const MODEL = process.env.ANALYSIS_MODEL ?? (await getSettings()).model
   if (!["session", "sessions", "synthesize", "all", "tool", "tools", "stop"].includes(action ?? "")) {
@@ -78,14 +78,7 @@ export async function POST(req: Request) {
     return Response.json({ run_id }, { status: 202 })
   }
 
-  // until_reset: use only what's left of the current 5-hour window; both steps get the same deadline.
-  let stopAt = ""
-  if (until_reset) {
-    const w = await getFiveHourReset()
-    if (!w) return Response.json({ error: "No current usage window known. Check plan usage on the Analysis page first." }, { status: 409 })
-    if (new Date(w.resets_at).getTime() - Date.now() < 5 * 60_000) return Response.json({ error: "The 5-hour window resets in under 5 minutes; nothing would finish in time." }, { status: 409 })
-    stopAt = ` --stop-at ${new Date(w.resets_at).toISOString()}`
-  }
-  run(action === "all" ? `node "${script}" sessions${stopAt} && node "${script}" synthesize${stopAt}` : `node "${script}" ${action}${stopAt}`)
-  return Response.json({ started: action, stop_at: stopAt ? stopAt.trim().split(" ")[1] : null }, { status: 202 })
+  // Reset stops and usage limits from Settings are applied by the analyser to every batch.
+  run(action === "all" ? `node "${script}" sessions && node "${script}" synthesize` : `node "${script}" ${action}`)
+  return Response.json({ started: action }, { status: 202 })
 }

@@ -7,8 +7,9 @@ export type Settings = {
   // Stop starting new analysis work once a plan usage window passes this share. Calls already running finish.
   stopFiveHour: { enabled: boolean; atPercent: number }
   stopSevenDay: { enabled: boolean; atPercent: number }
-  // Every batch from Insights stops just before the 5-hour window resets (the checkbox starts ticked).
-  stopBeforeReset: boolean
+  // Every batch stops just before the window resets, so it only spends what's left of the current window.
+  stopBeforeReset: boolean // 5-hour window
+  stopBeforeWeeklyReset: boolean
   model: (typeof MODELS)[number]
   concurrency: number
   autoSyncMinutes: number // 0 = off
@@ -18,7 +19,8 @@ export type Settings = {
 export const DEFAULTS: Settings = {
   stopFiveHour: { enabled: true, atPercent: 80 },
   stopSevenDay: { enabled: true, atPercent: 90 },
-  stopBeforeReset: false,
+  stopBeforeReset: true,
+  stopBeforeWeeklyReset: true,
   model: "claude-opus-5-5",
   concurrency: 2,
   autoSyncMinutes: 5,
@@ -36,11 +38,23 @@ export function normalise(raw: unknown): Settings {
     stopFiveHour: { enabled: bool(r.stopFiveHour?.enabled, DEFAULTS.stopFiveHour.enabled), atPercent: pct(r.stopFiveHour?.atPercent, DEFAULTS.stopFiveHour.atPercent) },
     stopSevenDay: { enabled: bool(r.stopSevenDay?.enabled, DEFAULTS.stopSevenDay.enabled), atPercent: pct(r.stopSevenDay?.atPercent, DEFAULTS.stopSevenDay.atPercent) },
     stopBeforeReset: bool(r.stopBeforeReset, DEFAULTS.stopBeforeReset),
+    stopBeforeWeeklyReset: bool(r.stopBeforeWeeklyReset, DEFAULTS.stopBeforeWeeklyReset),
     model: MODELS.includes(r.model) ? r.model : DEFAULTS.model,
     concurrency: Number.isInteger(r.concurrency) ? Math.min(4, Math.max(1, r.concurrency)) : DEFAULTS.concurrency,
     autoSyncMinutes: (AUTO_SYNC_CHOICES as readonly number[]).includes(r.autoSyncMinutes) ? r.autoSyncMinutes : DEFAULTS.autoSyncMinutes,
     nightly: { enabled: bool(r.nightly?.enabled, DEFAULTS.nightly.enabled), time },
   }
+}
+
+// The earliest upcoming window reset a batch must stop before, from the newest usage reading.
+export function resetDeadline(s: Settings, fiveResets: Date | string | null, sevenResets: Date | string | null, now = Date.now()): { at: Date; reason: string } | null {
+  const clock = (d: Date) => d.toLocaleString("en-IN", { weekday: "short", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Kolkata" })
+  const options = [
+    s.stopBeforeReset && fiveResets ? { at: new Date(fiveResets), what: "5-hour" } : null,
+    s.stopBeforeWeeklyReset && sevenResets ? { at: new Date(sevenResets), what: "weekly" } : null,
+  ].filter((o): o is { at: Date; what: string } => !!o && o.at.getTime() > now)
+  const first = options.sort((a, b) => a.at.getTime() - b.at.getTime())[0]
+  return first ? { at: first.at, reason: `Stopped before the ${first.what} usage window reset at ${clock(first.at)}.` } : null
 }
 
 // Why analysis should stop given the newest usage reading (fractions 0..1), or null to carry on.

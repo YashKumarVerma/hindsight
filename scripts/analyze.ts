@@ -12,7 +12,7 @@ import { homedir } from "node:os"
 import path from "node:path"
 import pg from "pg"
 import { bashSignature, sampleForTool } from "../lib/tool-signature.ts"
-import { normalise, usageStopReason, type Settings } from "../lib/settings-schema.ts"
+import { normalise, resetDeadline, usageStopReason, type Settings } from "../lib/settings-schema.ts"
 
 // Set from Settings in main(); ANALYSIS_MODEL still wins for one-off runs.
 let MODEL = process.env.ANALYSIS_MODEL ?? "claude-opus-5-5"
@@ -65,11 +65,26 @@ const STOP_NEW_MS = 120_000 // start nothing that would likely still be running 
 const KILL_EARLY_MS = 30_000
 
 // Polls the run's stop_at (set from the UI, or by --stop-at). Two stages: no new work, then kill what's running.
+async function currentResetDeadline() {
+  const [w] = await q<{ five: Date | null; seven: Date | null }>(`
+    SELECT five_hour_resets_at AS five, seven_day_resets_at AS seven FROM claude.rate_limit_snapshots ORDER BY captured_at DESC LIMIT 1`).catch(() => [])
+  return w ? resetDeadline(SETTINGS, w.five, w.seven) : null
+}
+
 function watchStop(runId: number, usageLimits = true) {
   let stopAt: number | null = null
   const check = async () => {
     const [r] = await q<{ stop_at: Date | null; stop_reason: string | null }>(`SELECT stop_at, stop_reason FROM claude.analysis_runs WHERE run_id = $1`, [runId]).catch(() => [])
     stopAt = r?.stop_at ? new Date(r.stop_at).getTime() : null
+    // Window resets from Settings: adopt the earliest as this run's stop time, written to the row so the run page shows it.
+    if (usageLimits) {
+      const d = await currentResetDeadline()
+      if (d && (stopAt == null || d.at.getTime() < stopAt)) {
+        stopAt = d.at.getTime()
+        if (r) r.stop_reason = d.reason
+        await q(`UPDATE claude.analysis_runs SET stop_at = $2, stop_reason = $3 WHERE run_id = $1`, [runId, d.at, d.reason]).catch(() => {})
+      }
+    }
     // Every call refreshes the usage reading, so this tracks the window as the batch spends it. A reading counts until its window resets.
     if (usageLimits && !softStopReason) {
       const [u] = await q<{ five: number | null; seven: number | null }>(`
@@ -752,7 +767,8 @@ async function main() {
           SELECT CASE WHEN five_hour_resets_at > now() THEN five_hour_utilization::float END AS five,
                  CASE WHEN seven_day_resets_at > now() THEN seven_day_utilization::float END AS seven
           FROM claude.rate_limit_snapshots ORDER BY captured_at DESC LIMIT 1`)
-        const limit = u ? usageStopReason(SETTINGS, u.five, u.seven) : null
+        const deadline = await currentResetDeadline()
+        const limit = (u ? usageStopReason(SETTINGS, u.five, u.seven) : null) ?? (deadline && Date.now() + 5 * 60_000 >= deadline.at.getTime() ? deadline.reason : null)
         if (limit) {
           await q(`UPDATE claude.analysis_runs SET status = 'stopped', finished_at = clock_timestamp(), stop_reason = $2 WHERE run_id = ANY($1::bigint[]) AND status = 'running'`, [ids.slice(i), limit])
           console.log(limit)
@@ -841,11 +857,6 @@ async function main() {
     const at = new Date(stopAtFlag)
     await q(`UPDATE claude.analysis_runs SET stop_at = $2, stop_reason = $3 WHERE run_id = $1`,
       [runId, at, `Stopped before the 5-hour usage limit reset at ${at.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })}.`])
-  } else if (kind === "synthesis") {
-    // Chained after a batch ("Analyse all") that was told to stop before the reset: keep the same deadline.
-    await q(`UPDATE claude.analysis_runs r SET stop_at = p.stop_at, stop_reason = p.stop_reason
-             FROM (SELECT stop_at, stop_reason FROM claude.analysis_runs WHERE kind = 'session' AND stop_at > now() AND finished_at > now() - interval '2 minutes'
-                   ORDER BY run_id DESC LIMIT 1) p WHERE r.run_id = $1`, [runId])
   }
   // Usage limits guard batches; a single conversation you asked for runs regardless.
   const watch = watchStop(runId, !flag("session"))

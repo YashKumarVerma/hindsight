@@ -120,18 +120,20 @@ export function SettingsView({ initial, nightly: initialNightly, usage }: { init
   return (
     <div className="mx-auto w-full max-w-3xl space-y-6 px-4 py-6 pb-28 sm:px-6">
       <Card icon={Gauge} title="Usage limits" description="Analysis spends your Claude plan. Stop batches before they eat into the windows you need for your own work.">
-        <Row title="5-hour window" hint={<>Stop starting new conversations past this share. Calls already running finish. Resets at {when(usage?.five_resets ?? null)}.</>}
+        <Row title="Stop before the 5-hour window resets" hint={<>Resets at {when(usage?.five_resets ?? null)}. Batches spend only what&apos;s left of this window, so the fresh one stays yours.</>}
+          control={<Switch label="Stop before the 5-hour window resets" on={s.stopBeforeReset} onChange={(v) => set("stopBeforeReset", v)} />} />
+        <Row title="Stop before the weekly window resets" hint={<>Resets {when(usage?.seven_resets ?? null, true)}. Same, for the 7-day window.</>}
+          control={<Switch label="Stop before the weekly window resets" on={s.stopBeforeWeeklyReset} onChange={(v) => set("stopBeforeWeeklyReset", v)} />} />
+        <Row title="5-hour window usage" hint="Stop starting new conversations past this share. Calls already running finish."
           control={<Switch label="Stop at a share of the 5-hour window" on={s.stopFiveHour.enabled} onChange={(v) => set("stopFiveHour", { ...s.stopFiveHour, enabled: v })} />}>
           <LimitBar used={usage?.five ?? null} limit={s.stopFiveHour.atPercent} enabled={s.stopFiveHour.enabled} onLimit={(v) => set("stopFiveHour", { ...s.stopFiveHour, atPercent: v })} />
         </Row>
-        <Row title="Weekly window" hint={<>Same, for the 7-day limit. Resets {when(usage?.seven_resets ?? null, true)}.</>}
+        <Row title="Weekly window usage" hint="Same, for the 7-day window."
           control={<Switch label="Stop at a share of the weekly window" on={s.stopSevenDay.enabled} onChange={(v) => set("stopSevenDay", { ...s.stopSevenDay, enabled: v })} />}>
           <LimitBar used={usage?.seven ?? null} limit={s.stopSevenDay.atPercent} enabled={s.stopSevenDay.enabled} onLimit={(v) => set("stopSevenDay", { ...s.stopSevenDay, atPercent: v })} />
         </Row>
-        <Row title="Stop before the 5-hour window resets" hint="Batches from Insights use only what's left of the current window and stop just before it resets, so the fresh window stays yours. You can still untick it per batch."
-          control={<Switch label="Stop before the 5-hour window resets" on={s.stopBeforeReset} onChange={(v) => set("stopBeforeReset", v)} />} />
         <p className="px-5 py-3 text-xs text-muted-foreground">
-          Readings come from every analysis call and from &quot;Check now&quot; on Analysis runs{usage ? `; last one ${when(usage.at, true)}` : ""}. A single conversation you analyse by hand isn&apos;t limited.
+          These apply to every batch: Analyse pending, conversations you pick, synthesis and tool designs. Near a reset nothing new starts in the last 2 minutes and calls still running 30 s before are cut. Readings come from every analysis call and &quot;Check now&quot;{usage ? `; last one ${when(usage.at, true)}` : ""}. A single conversation you analyse by hand isn&apos;t limited.
         </p>
       </Card>
 

@@ -10,6 +10,7 @@ Next.js app over a Postgres copy of Claude Code transcripts. It browses conversa
 - `scripts/ui-check.mjs`: headless Chrome check (see the `ui-check` skill).
 - `../db/` (sibling folder, **not in this repo yet**): `schema.sql`, `ingest.sql`, `ingest.sh`, `install-nightly.sh`.
 - `docs/DEVLOG.md`: running gist of what we built and decided. Add an entry with every change.
+- `docs/FEATURES.md`: features and edge cases handled, each with the screenshot to take and how to reproduce it. Source for release notes and promo; add a row with every feature or edge case.
 
 ## Database
 

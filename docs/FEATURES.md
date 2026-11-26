@@ -1,0 +1,115 @@
+# Features and edge cases
+
+What Hindsight does, the edge cases it handles, and where to see each one. Use it for release notes, demos and screenshots. Keep it current: every change that adds a feature or handles a new edge case adds a row here (see the `ship` skill).
+
+- **Shot** says which page and state to screenshot. Pick a real example with the filter or query given, not a hard-coded id: ids are only meaningful in your local database.
+- **Since** is the devlog date the item landed.
+- Edge cases list the trigger, what Hindsight does about it, and how to reproduce or find one.
+
+## Pitch in one line
+
+Your Claude Code history in Postgres, browsable and searchable, plus a "meta Claude" that reads your conversations and proposes git-style diffs to your skills, which you review and apply in one click.
+
+---
+
+## 1. Ingest: Claude Code history into Postgres
+
+| Feature | What it does | Shot | Since |
+|---|---|---|---|
+| Full-history ingest | Reads every `~/.claude/projects/**/*.jsonl` into a normalised schema: sessions, messages, tool calls, skill invocations, API responses, transcripts, PR links | Metabase or `psql` table list | 2026-11-24 |
+| Skill and slash-command detection | Skill tool calls plus the injected SKILL.md body, and `<command-name>` slash commands, become `skill_invocations` | Conversation list, Skills column | 2026-11-24 |
+| Nightly sync | launchd job at 02:00 | Sync history page | 2026-11-24 |
+| Near-realtime sync | While a tab is visible, syncs every 5 minutes | Sidebar footer "Synced 2 min ago · auto" | 2026-11-26 |
+| Sync history | Every run with trigger (manual, cron, ui, auto), duration and new events | `/runs` | 2026-11-24 |
+
+| Edge case | Handling | How to see it |
+|---|---|---|
+| Re-running ingest | Natural keys per line, tool call and API message: no duplicates, safe to re-run any time | Click Sync now twice; second run shows ~0 new events |
+| Forked or resumed sessions copy earlier history | Fork detected by file birth time; copied lines flagged `is_inherited` and left out of counts and analysis | Conversations with the fork icon in the list |
+| New enum values in future Claude Code versions | Enums extended on the fly (`claude.sync_enum`) instead of failing | `\dT+ claude.*` |
+| launchd can't read `~/Desktop` (macOS TCC) | Nightly job runs an installed copy in `~/.local/share/claude-history` | `db/install-nightly.sh` |
+| Several tabs open | Server only starts an auto sync if the last one began over 5 minutes ago, so N tabs mean one sync | Open two tabs, check `/runs` |
+| Sync clicked while one is running | Refused, shown as running | Click Sync now during a sync |
+
+## 2. Browse and search
+
+| Feature | What it does | Shot | Since |
+|---|---|---|---|
+| Dashboard | Stat tiles, calendar heatmap, daily bars with metric switch, weekday × hour punch card, highlights (busiest day, streak, peak hour, night and weekend share), projects, models, tools, skills | `/`, both themes | 2026-11-26 |
+| Conversation list | Sortable, filterable table: project, date range, analysed status, search; skills, tokens, cost, Analyse button | `/conversations` | 2026-11-24 |
+| Conversation view | claude.ai-style timeline, lazy tool details, subagent threads, PR links, fork link | `/s/<id>` of a conversation with subagents | 2026-11-24 |
+| ⌘K search | Grouped by conversation, jumps to the exact message (`?focus=`), ⌘↵ opens the conversation | ⌘K, type a skill name | 2026-11-24 |
+| Animated placeholder | Types sample queries and commands when the palette opens | ⌘K, empty | 2026-11-26 |
+| `:` commands | `:dark`, `:light`, `:system`, `:sync`, `:analyse`, `:sidebar`, page jumps; ⌘: opens straight into commands | ⌘:, list of commands | 2026-11-26 |
+| Light and dark mode | Follows the OS until you pick; set before paint, no flash | Any page, toggle in sidebar | 2026-11-26 |
+| Fast view switching | Visited pages kept in the browser for 5 minutes; Dashboard aggregates cached for a minute | Screen recording switching tabs | 2026-11-26 |
+
+| Edge case | Handling | How to see it |
+|---|---|---|
+| Untitled conversations | Fall back to the first prompt, truncated | Dashboard "Biggest conversation" |
+| Long tail of models | Models under 1% folded into "N others" | Dashboard Models card |
+| Chart axis for odd peaks | "Nice" y-axis steps, not 200 for a peak of 118 | Dashboard daily chart |
+| Stale data after a sync or action | `router.refresh()` clears the page cache | Sync, then go back to a visited page |
+| Reduced motion | Placeholder animation and progress stripes stop | macOS Reduce motion on |
+| `:` left in the palette after closing | Cleared on close | ⌘:, Esc, ⌘K |
+| `:analyse` outside a conversation | Hidden; only offered on `/s/<id>` | ⌘: on the Dashboard |
+| Phone width | Every page checked at 400px for sideways scroll | `node scripts/ui-check.mjs` |
+
+## 3. Analysis ("meta Claude")
+
+| Feature | What it does | Shot | Since |
+|---|---|---|---|
+| Per-conversation analysis | Finds manual follow-ups after a skill ran, corrections, failures, and repeatable workflows; every finding cites and quotes a message | Conversation page "Hindsight analysis" box | 2026-11-25 |
+| Synthesis | Merges findings into skill updates; proposes a new skill only when two or more conversations back it | `/insights` Updates and New skills tabs | 2026-11-25 |
+| Analyse from the list | One click per conversation, opens a live run page | Analyse button in `/conversations` | 2026-11-25 |
+| Live run page | N of M, segmented progress bar, ETA and rate, totals, "Working on now" with streamed thinking and answer characters, sortable and filterable call table, rows flash on change | `/analysis/runs/<id>` while a batch runs | 2026-11-26 |
+| Cost and usage log | Tokens, cost, duration, prompt size per call; daily spend; estimate for what's left | `/analysis` | 2026-11-25 |
+| Plan usage | Five-hour and weekly utilisation read from every call, with a forecast of when a window runs out | `/analysis` limits card | 2026-11-25 |
+
+| Edge case | Handling | How to see it |
+|---|---|---|
+| Claude's safeguards refuse a conversation (e.g. `cyber`) | Marked **Blocked** and done, skipped by every batch run and pending count; Re-analyse retries once | `/conversations`, Analysed filter → Blocked; open one for the banner |
+| Conversation still in progress | Only conversations idle for 30 minutes are queued | Pending count excludes today's open chat |
+| New messages after analysis | Conversation goes back to pending | Continue an analysed chat, wait 30 min |
+| Two analyses at once | Postgres advisory lock; the UI refuses with "already running" and links to it | Click Analyse twice |
+| Evidence pointing at a message that doesn't exist | Cited message id checked against the conversation; unknown ids dropped, so the finding shows its quote without a broken link. The quote itself is not yet checked against the message text | Findings with a quote but no "jump to message" link |
+| Re-analysis | Replaces open findings; your accept or dismiss decisions stay | Re-analyse an analysed conversation |
+| Huge transcripts | Successful tool calls counted, not sent (−36% characters); failed ones kept, trimmed | Run page "Sent" column |
+| Hung `claude -p` | Killed after 15 minutes, call marked failed | — |
+| One conversation fails in a batch | Counted as failed, batch continues | Run 24: 101 done, 4 failed |
+| Run marked running forever | Treated as failed after 2 hours | — |
+
+## 4. Insights, diffs and Apply
+
+| Feature | What it does | Shot | Since |
+|---|---|---|---|
+| Git-style diff per proposal | Every update is rebuilt into a full SKILL.md so the diff is instant; word-level highlights, whole-file toggle | `/insights/proposals/<id>` | 2026-11-26 |
+| Proposal review page | Title, summary, full-width diff, evidence sidebar with quotes linked to the exact message, previous/next | Same | 2026-11-26 |
+| Accept → Apply → Undo | Writes `~/.claude/skills/<name>/SKILL.md`; Undo restores the previous file | Apply changes tab | 2026-11-26 |
+| Compact proposal cards | `+N −M` diff stat per card | `/insights` | 2026-11-26 |
+
+| Edge case | Handling | How to see it |
+|---|---|---|
+| Skill edited after the diff was built | Apply refuses (sha256 mismatch); Rebuild diff offered | Edit a SKILL.md, then Apply |
+| Diff stays exact over time | Base text stored (`rebuilt_base_md`) | Old proposal still shows its original diff |
+| New skill name already exists | Never overwrites | — |
+| Skill name tries to leave the skills folder | Name regex plus realpath check | — |
+| Undo after you edited the applied file | Refused, so your edits aren't lost | Apply, edit, Undo |
+| Rebuild drops the frontmatter or half the file | Rejected | — |
+| Symlinked skill | Written at the real path in its target repo | Apply a symlinked skill |
+| DB write fails after the file was written | File restored | — |
+| Rebuild summary in first person | Prompt asks for a description of the change | New proposals' summaries |
+
+---
+
+## Release-note material
+
+Lines that sell, with the shot that backs each:
+
+- "See what Claude learned about how you work": Insights with a git-style diff to one of your skills.
+- "One click from finding to fix": Accept → Apply → Undo on a proposal page.
+- "Every claim cites the message": evidence sidebar quote linking into the conversation.
+- "Watch it think": run page with "Working on now" and the streamed character count.
+- "Your year with Claude Code": Dashboard heatmap and punch card.
+- "Doesn't waste your plan": Blocked conversations skipped, idle-only queue, cost log.
+- "⌘K for everything": palette with `:` commands.

@@ -2,11 +2,11 @@
 
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { ArrowUpRight, Check, CircleAlert, Circle, Loader2, RotateCcw, Sparkles } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { CallsTable } from "@/components/analysis-dashboard"
+import { RunBatch } from "@/components/run-batch"
 import { FindingCard } from "@/components/insights-view"
 import type { RunDetail } from "@/lib/queries"
 import { cn } from "@/lib/utils"
@@ -48,6 +48,9 @@ export function RunLive({ initial }: { initial: RunDetail }) {
   const [now, setNow] = useState(() => Date.now())
   const [rerunError, setRerunError] = useState<string | null>(null)
   const [skew, setSkew] = useState(() => t(initial.now) - Date.now())
+  // Rows that started or changed status since the last poll, so the table can flash them.
+  const [fresh, setFresh] = useState<Set<string>>(() => new Set())
+  const prevCalls = useRef(new Map(initial.calls.map((c) => [c.call_id, c.status])))
   const running = d.run.status === "running"
 
   const load = useCallback(async () => {
@@ -55,6 +58,8 @@ export function RunLive({ initial }: { initial: RunDetail }) {
     if (!r.ok) return
     const next: RunDetail = await r.json()
     setSkew(t(next.now) - Date.now())
+    setFresh(new Set(next.calls.filter((c) => prevCalls.current.get(c.call_id) !== c.status).map((c) => c.call_id)))
+    prevCalls.current = new Map(next.calls.map((c) => [c.call_id, c.status]))
     setD(next)
   }, [initial.run.run_id])
 
@@ -87,7 +92,7 @@ export function RunLive({ initial }: { initial: RunDetail }) {
   }
 
   return (
-    <div className="mx-auto w-full max-w-4xl space-y-6 px-4 py-6">
+    <div className={cn("mx-auto w-full space-y-6 px-4 py-6 sm:px-6", isSingle ? "max-w-4xl" : "max-w-7xl lg:px-10")}>
       <section className="space-y-1">
         <div className="flex flex-wrap items-center gap-2">
           <h2 className="text-lg font-semibold">
@@ -142,16 +147,7 @@ export function RunLive({ initial }: { initial: RunDetail }) {
         </ol>
       )}
 
-      {!isSingle && (
-        <section className="space-y-2 rounded-xl border bg-card py-3">
-          <div className="px-3 text-sm text-muted-foreground">
-            {d.calls.filter((c) => c.status === "success").length} done{d.calls.some((c) => c.status === "failed") ? `, ${d.calls.filter((c) => c.status === "failed").length} failed` : ""}
-            {running && d.calls.some((c) => c.status === "running") ? ", working on the next one…" : ""}
-          </div>
-          {d.calls.length > 0 && <CallsTable calls={d.calls} />}
-          {d.run.error && <p className="px-3 text-sm text-destructive">{d.run.error}</p>}
-        </section>
-      )}
+      {!isSingle && <RunBatch d={d} now={serverNow} fresh={fresh} />}
 
       {d.run.status !== "running" && (
         <div className="flex flex-wrap gap-2">

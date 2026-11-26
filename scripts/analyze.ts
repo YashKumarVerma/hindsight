@@ -49,17 +49,34 @@ type StreamResult = {
 }
 
 // stream-json (not json) because only the stream carries the rate_limit_event.
-function runClaude(model: string, system: string, prompt: string, schema?: object) {
+type Progress = { answer: number; thinking: number }
+function runClaude(model: string, system: string, prompt: string, schema?: object, onProgress?: (p: Progress) => void) {
   const args = [
-    "-p", "--model", model, "--output-format", "stream-json", "--verbose", "--tools", "", "--no-session-persistence",
+    "-p", "--model", model, "--output-format", "stream-json", "--verbose", "--include-partial-messages", "--tools", "", "--no-session-persistence",
     "--setting-sources", "", "--strict-mcp-config", "--system-prompt", system,
     ...(schema ? ["--json-schema", JSON.stringify(schema)] : []),
   ]
   return new Promise<{ result: StreamResult; rateLimit?: RateLimitInfo; code: number | null; stderr: string }>((resolve, reject) => {
     const child = spawn(CLAUDE, args, { stdio: ["pipe", "pipe", "pipe"] })
-    let out = "", err = ""
+    let out = "", err = "", seen = 0
+    const progress: Progress = { answer: 0, thinking: 0 }
     const timer = setTimeout(() => child.kill("SIGTERM"), 15 * 60_000)
-    child.stdout.on("data", (d) => (out += d))
+    child.stdout.on("data", (d) => {
+      out += d
+      if (!onProgress) return
+      // Count streamed deltas from complete lines only; the run page shows them as live movement.
+      const end = out.lastIndexOf("\n")
+      for (const l of out.slice(seen, end).split("\n")) {
+        if (!l.includes('"content_block_delta"')) continue
+        try {
+          const dl = JSON.parse(l).event?.delta
+          if (dl?.type === "thinking_delta") progress.thinking += dl.thinking?.length ?? 0
+          else progress.answer += (dl?.partial_json ?? dl?.text ?? "").length
+        } catch { /* partial line */ }
+      }
+      seen = end + 1
+      onProgress(progress)
+    })
     child.stderr.on("data", (d) => (err += d))
     child.on("error", reject)
     child.on("close", (code) => {
@@ -73,8 +90,14 @@ function runClaude(model: string, system: string, prompt: string, schema?: objec
   })
 }
 
-async function askClaude<T>(system: string, prompt: string, schema: object): Promise<ClaudeResult<T>> {
-  const { result: r, rateLimit, code, stderr } = await runClaude(MODEL, system, prompt, schema)
+async function askClaude<T>(system: string, prompt: string, schema: object, callId?: string): Promise<ClaudeResult<T>> {
+  let last = 0
+  const onProgress = callId ? (p: Progress) => {
+    if (Date.now() - last < 2000) return
+    last = Date.now()
+    q(`UPDATE claude.analysis_calls SET streamed_chars = $2, thinking_chars = $3, progress_at = clock_timestamp() WHERE call_id = $1`, [callId, p.answer, p.thinking]).catch(() => {})
+  } : undefined
+  const { result: r, rateLimit, code, stderr } = await runClaude(MODEL, system, prompt, schema, onProgress)
   await recordRateLimit(rateLimit, "analysis").catch(() => {})
   if (r.is_error || !r.structured_output) {
     throw new Error(`claude -p failed (exit ${code}): ${r.result ?? "no structured output"} ${stderr.slice(-500)}`)
@@ -305,7 +328,7 @@ async function analyzeSession(sessionId: string, runId: number) {
   const callId = await startCall(runId, "session", sessionId, prompt.length)
   let result: ClaudeResult<SessionOut>
   try {
-    result = await askClaude<SessionOut>(SESSION_SYSTEM, prompt, SESSION_SCHEMA)
+    result = await askClaude<SessionOut>(SESSION_SYSTEM, prompt, SESSION_SCHEMA, callId)
   } catch (e) {
     await failCall(callId, e)
     throw e
@@ -439,7 +462,7 @@ async function synthesize(runId: number) {
   const callId = await startCall(runId, "synthesis", null, prompt.length)
   let result: ClaudeResult<SynthOut>
   try {
-    result = await askClaude<SynthOut>(SYNTH_SYSTEM, prompt, SYNTH_SCHEMA)
+    result = await askClaude<SynthOut>(SYNTH_SYSTEM, prompt, SYNTH_SCHEMA, callId)
   } catch (e) {
     await failCall(callId, e)
     throw e
@@ -530,7 +553,7 @@ async function rebuild(proposalId: string, runId: number) {
   const callId = await startCall(runId, "rebuild", null, prompt.length)
   let result: ClaudeResult<{ skill_md: string; summary: string }>
   try {
-    result = await askClaude<{ skill_md: string; summary: string }>(REBUILD_SYSTEM, prompt, REBUILD_SCHEMA)
+    result = await askClaude<{ skill_md: string; summary: string }>(REBUILD_SYSTEM, prompt, REBUILD_SCHEMA, callId)
     const out = result.output.skill_md.trim()
     if (out.length < current.trim().length * 0.5) throw new Error(`Rebuilt file is ${out.length} chars against ${current.length} today; refusing a file that lost half its content.`)
     if (current.startsWith("---") && !out.startsWith("---")) throw new Error("Rebuilt file lost its frontmatter.")
@@ -636,6 +659,7 @@ async function main() {
         ORDER BY EXISTS (SELECT 1 FROM claude.skill_invocations si WHERE si.session_id = s.session_id AND NOT si.is_inherited) DESC, s.ended_at DESC
         LIMIT $2`, [has("force"), limit])
       console.log(`${todo.length} conversation(s) to analyse`)
+      await q(`UPDATE claude.analysis_runs SET sessions_total = $2 WHERE run_id = $1`, [runId, todo.length])
       if (has("dry-run")) {
         let total = 0
         for (const { session_id } of todo) {

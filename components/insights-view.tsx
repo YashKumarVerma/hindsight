@@ -211,11 +211,12 @@ export function InsightsView({ proposals, findings, runs, stats, initialTab }: P
           <span><span className="font-medium text-foreground tabular-nums">{stats.pending}</span> waiting</span>
           <span><span className="font-medium text-foreground tabular-nums">${stats.total_cost.toFixed(2)}</span> spent so far (USD, as Claude Code reports it)</span>
           {latest && (
-            <span className={cn(latest.status === "failed" && "text-destructive")}>
+            <Link href={`/analysis/runs/${latest.run_id}`} className={cn("underline-offset-4 hover:text-foreground hover:underline", latest.status === "failed" && "text-destructive")}>
               {running ? <Loader2 className="mr-1 inline size-3.5 animate-spin" /> : null}
               Last run #{latest.run_id} ({latest.kind}) {latest.status}
               {latest.kind === "session" ? `, ${latest.sessions_done} done${latest.sessions_failed ? `, ${latest.sessions_failed} failed` : ""}` : ""} · {fmt(latest.started_at)}
-            </span>
+              <span className="ml-1 font-medium text-foreground">{running ? "Watch live →" : "Details →"}</span>
+            </Link>
           )}
         </div>
         {latest?.error && <p className="text-sm text-destructive">{latest.error.slice(0, 300)}</p>}

@@ -231,7 +231,7 @@ export type Finding = {
 }
 export type AnalysisRun = {
   run_id: number; kind: string; status: string; model: string; started_at: Date; finished_at: Date | null
-  sessions_done: number; sessions_failed: number; cost_usd: number; error: string | null
+  sessions_done: number; sessions_failed: number; sessions_total?: number | null; cost_usd: number; error: string | null
 }
 
 const proposalSql = (where: string) => `
@@ -389,7 +389,7 @@ export async function getAnalysisDashboard() {
 
 export type RunDetail = {
   run: AnalysisRun
-  calls: (AnalysisCall & { finished_at: Date | null })[]
+  calls: (AnalysisCall & { finished_at: Date | null; project: string | null; streamed_chars: number | null; thinking_chars: number | null; progress_at: Date | null })[]
   findings: Finding[]
   proposals: { proposal_id: string; kind: string; name: string; title: string }[]
   session: {
@@ -398,6 +398,8 @@ export type RunDetail = {
     analysed_by_this_run: boolean
   } | null
   expected_ms_per_char: number | null
+  // Typical ms per prompt character by call kind, for the "usually about" bars.
+  expected: Record<string, number>
   now: Date
 }
 
@@ -405,15 +407,17 @@ export async function getRunDetail(id: string): Promise<RunDetail | null> {
   const [run] = await q<AnalysisRun>(`
     SELECT run_id::int, kind::text,
            CASE WHEN status = 'running' AND started_at < now() - interval '2 hours' THEN 'failed' ELSE status::text END AS status,
-           model, started_at, finished_at, sessions_done, sessions_failed, cost_usd::float, error
+           model, started_at, finished_at, sessions_done, sessions_failed, sessions_total, cost_usd::float, error
     FROM claude.analysis_runs WHERE run_id = $1`, [id])
   if (!run) return null
   const calls = await q<RunDetail["calls"][number]>(`
     SELECT c.call_id::text, c.run_id::int, c.session_id, coalesce(nullif(s.custom_title, ''), s.ai_title) AS title, c.kind::text, c.status::text,
            c.started_at, c.finished_at, c.prompt_chars, (c.input_tokens + c.cache_creation_input_tokens + c.cache_read_input_tokens)::float AS input_total,
            c.cache_read_input_tokens::float AS cache_read, c.output_tokens::float, c.thinking_tokens::float, c.cost_usd::float, c.duration_ms,
-           c.findings, c.workflows, c.proposals, c.error
-    FROM claude.analysis_calls c LEFT JOIN claude.sessions s USING (session_id) WHERE c.run_id = $1 ORDER BY c.call_id`, [id])
+           c.findings, c.workflows, c.proposals, c.error, c.streamed_chars, c.thinking_chars, c.progress_at,
+           regexp_replace(coalesce(p.cwd, p.dir_name), '^.*/', '') AS project
+    FROM claude.analysis_calls c LEFT JOIN claude.sessions s USING (session_id) LEFT JOIN claude.projects p USING (project_id)
+    WHERE c.run_id = $1 ORDER BY c.call_id`, [id])
   const findings = await q<Finding>(`
     SELECT f.finding_id::text, f.session_id, coalesce(nullif(s.custom_title, ''), s.ai_title, 'Untitled') AS session_title, f.skill_name, f.kind::text,
            f.title, f.detail, f.suggested_change, f.evidence_event_id::text, f.evidence_quote, f.confidence::text, f.status::text, f.created_at
@@ -436,10 +440,12 @@ export async function getRunDetail(id: string): Promise<RunDetail | null> {
       WHERE s.session_id = $1`, [sessionIds[0], id])
     session = s ?? null
   }
-  const [{ ms_per_char, now }] = await q<{ ms_per_char: number | null; now: Date }>(`
-    SELECT (sum(duration_ms)::float / nullif(sum(prompt_chars), 0)) AS ms_per_char, now() AS now
-    FROM claude.analysis_calls WHERE kind = 'session' AND status = 'success' AND duration_ms IS NOT NULL`)
-  return { run, calls, findings, proposals, session, expected_ms_per_char: ms_per_char, now }
+  const speeds = await q<{ kind: string; ms_per_char: number | null; now: Date }>(`
+    SELECT kind::text, (sum(duration_ms)::float / nullif(sum(prompt_chars), 0)) AS ms_per_char, now() AS now
+    FROM claude.analysis_calls WHERE status = 'success' AND duration_ms IS NOT NULL AND prompt_chars > 0 GROUP BY kind`)
+  const expected = Object.fromEntries(speeds.filter((r) => r.ms_per_char).map((r) => [r.kind, r.ms_per_char!]))
+  const [{ now }] = await q<{ now: Date }>(`SELECT now() AS now`)
+  return { run, calls, findings, proposals, session, expected_ms_per_char: expected.session ?? null, expected, now }
 }
 
 export type LimitWindow = {

@@ -1,10 +1,12 @@
 "use client"
 
 import Link from "next/link"
-import { useMemo, useState } from "react"
-import { ArrowDown, Search, Sparkles, Wrench } from "lucide-react"
+import { useRouter } from "next/navigation"
+import { useEffect, useMemo, useState } from "react"
+import { ArrowDown, Loader2, Search, Sparkles, Wrench } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { SelectionBar } from "@/components/selection-bar"
 import { Input } from "@/components/ui/input"
 import type { Example, ToolUsage } from "@/lib/tool-usage"
 import { cn } from "@/lib/utils"
@@ -68,7 +70,28 @@ function Spark({ daily }: { daily: number[] }) {
 
 const SECTIONS = [["candidates", "Build a tool"], ["failures", "Failures"], ["patterns", "Bash patterns"], ["tools", "All tools"]] as const
 
-export function ToolsView({ data, designed }: { data: ToolUsage; designed: Record<string, number> }) {
+export function ToolsView({ data, designed, designing }: { data: ToolUsage; designed: Record<string, number>; designing: string[] }) {
+  const router = useRouter()
+  const [picked, setPicked] = useState<Set<string>>(() => new Set())
+  const [starting, setStarting] = useState(false)
+  const [startError, setStartError] = useState<string | null>(null)
+  const busy = new Set(designing)
+  // Refresh while designs run so rows flip from "Designing" to "View design".
+  useEffect(() => {
+    if (!designing.length) return
+    const t = setInterval(() => router.refresh(), 5000)
+    return () => clearInterval(t)
+  }, [designing.length, router])
+  async function designPicked() {
+    setStarting(true)
+    setStartError(null)
+    const r = await fetch("/api/analysis", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "tools", patterns: [...picked] }) })
+    const body = await r.json().catch(() => ({}))
+    setStarting(false)
+    if (!r.ok) return setStartError(body.error ?? "Could not start the designs.")
+    setPicked(new Set())
+    router.refresh()
+  }
   const [now] = useState(() => Date.now())
   const [query, setQuery] = useState("")
   const [hideOverlap, setHideOverlap] = useState(false)
@@ -113,6 +136,11 @@ export function ToolsView({ data, designed }: { data: ToolUsage; designed: Recor
           <table className="w-full text-sm">
             <thead className="text-left text-xs text-muted-foreground">
               <tr>
+                <th className="w-8 py-2 pl-3">
+                  <input type="checkbox" aria-label="Select all candidates" className="size-4 cursor-pointer align-middle accent-foreground"
+                    checked={data.candidates.length > 0 && data.candidates.every((c) => picked.has(c.sig) || busy.has(c.sig))}
+                    onChange={(e) => setPicked(e.target.checked ? new Set(data.candidates.filter((c) => !busy.has(c.sig)).map((c) => c.sig)) : new Set())} />
+                </th>
                 <th className="w-10 px-3 py-2 text-right font-medium">#</th>
                 <th className="px-3 py-2 font-medium">Pattern</th>
                 <th className="px-3 py-2 text-right font-medium">Conversations</th>
@@ -128,7 +156,11 @@ export function ToolsView({ data, designed }: { data: ToolUsage; designed: Recor
                 const designs = designed[c.sig] ?? 0
                 const rate = c.errors / c.calls
                 return (
-                  <tr key={c.sig} className="group border-t hover:bg-muted/30">
+                  <tr key={c.sig} className={cn("group border-t hover:bg-muted/30", picked.has(c.sig) && "bg-muted/50")}>
+                    <td className="py-2.5 pl-3">
+                      <input type="checkbox" aria-label={`Select ${c.sig}`} disabled={busy.has(c.sig)} className="size-4 cursor-pointer align-middle accent-foreground disabled:cursor-not-allowed disabled:opacity-40"
+                        checked={picked.has(c.sig)} onChange={() => setPicked((p) => { const n = new Set(p); if (n.has(c.sig)) n.delete(c.sig); else n.add(c.sig); return n })} />
+                    </td>
                     <td className="px-3 py-2.5 text-right text-muted-foreground">{i + 1}</td>
                     <td className="px-3 py-2.5"><Link href={href} className="font-mono font-medium break-all group-hover:underline">{c.sig}</Link></td>
                     <td className="px-3 py-2.5 text-right">{n(c.sessions)}</td>
@@ -143,9 +175,15 @@ export function ToolsView({ data, designed }: { data: ToolUsage; designed: Recor
                     </td>
                     <td className="hidden max-w-56 truncate px-3 py-2.5 text-xs text-muted-foreground lg:table-cell">{c.projects.join(", ")}</td>
                     <td className="px-3 py-2 text-right whitespace-nowrap">
-                      <Button size="sm" variant={designs ? "outline" : "default"} className="h-7" nativeButton={false} render={<Link href={href} />}>
-                        <Sparkles className="size-3.5" />{designs ? `View ${designs} design${designs > 1 ? "s" : ""}` : "Design tool"}
-                      </Button>
+                      {busy.has(c.sig) ? (
+                        <Button size="sm" variant="outline" className="h-7" nativeButton={false} render={<Link href={href} />}>
+                          <Loader2 className="size-3.5 animate-spin" />Designing…
+                        </Button>
+                      ) : (
+                        <Button size="sm" variant={designs ? "outline" : "default"} className="h-7" nativeButton={false} render={<Link href={href} />}>
+                          <Sparkles className="size-3.5" />{designs ? `View ${designs} design${designs > 1 ? "s" : ""}` : "Design tool"}
+                        </Button>
+                      )}
                     </td>
                   </tr>
                 )
@@ -153,6 +191,9 @@ export function ToolsView({ data, designed }: { data: ToolUsage; designed: Recor
             </tbody>
           </table>
         </div>
+              <SelectionBar count={picked.size} noun="tool" action={`Design ${picked.size} tool${picked.size === 1 ? "" : "s"}`} busy={starting} error={startError}
+          detail={`about $${(picked.size * 0.45).toFixed(2)}, one after another; your usage limits apply`}
+          onRun={designPicked} onClear={() => { setPicked(new Set()); setStartError(null) }} />
       </section>
 
       <section id="failures" className="scroll-mt-4 space-y-3">

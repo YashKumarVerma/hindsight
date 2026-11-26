@@ -155,3 +155,11 @@ export async function getDesignCounts(): Promise<Record<string, number>> {
   const rows = await q<{ pattern: string; n: number }>(`SELECT pattern, count(*)::int AS n FROM claude.tool_proposals GROUP BY pattern`)
   return Object.fromEntries(rows.map((r) => [r.pattern, r.n]))
 }
+
+// Patterns with a design queued or running (started in the last half hour, no proposal yet).
+export async function getDesigning(): Promise<string[]> {
+  const rows = await q<{ subject: string }>(`
+    SELECT DISTINCT r.subject FROM claude.analysis_runs r
+    WHERE r.kind = 'tool' AND r.status = 'running' AND r.subject IS NOT NULL AND r.started_at > now() - interval '30 minutes'`)
+  return rows.map((r) => r.subject)
+}

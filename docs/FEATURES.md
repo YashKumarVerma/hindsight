@@ -67,6 +67,7 @@ Your Claude Code history in Postgres, browsable and searchable, plus a "meta Cla
 | Per-tool table | Calls, failures, conversations, 30-day sparkline, MCP server | `/tools#tools` | 2026-11-26 |
 | Pattern page | Every call in one pattern (newest 200, failures always included): All/Failed switch, a timeline of ticks (failures red), calls grouped by conversation and closed by default, each command expanding to full text, error and a link to the message | `/tools/pattern?p=…` · [demo](http://hindsight.localhost:3100/demo#tool-pattern) | 2026-11-26 |
 | Design a tool | Claude reads up to 40 calls (all failures first, max 4 per conversation) plus your skill list and returns a script, skill, or skill with a script: interface and params, which calls it replaces, how it handles each failure seen, what it leaves out, and draft files with copy buttons. Live progress while it runs | Pattern page with a proposal · [demo](http://hindsight.localhost:3100/demo#tool-design) | 2026-11-26 |
+| Design several tools | Tick candidates and design them one after another, one run each; rows show "Designing…" until done | `/tools` with rows ticked | 2026-11-26 |
 
 | Edge case | Handling | How to see it |
 |---|---|---|
@@ -93,6 +94,7 @@ Your Claude Code history in Postgres, browsable and searchable, plus a "meta Cla
 | Per-conversation analysis | Finds manual follow-ups after a skill ran, corrections, failures, and repeatable workflows; every finding cites and quotes a message | Conversation page "Hindsight analysis" box · [demo](http://hindsight.localhost:3100/demo#analysis-box) | 2026-11-25 |
 | Synthesis | Merges findings into skill updates; proposes a new skill only when two or more conversations back it | `/insights` Updates and New skills tabs · [demo](http://hindsight.localhost:3100/demo#synthesis-run) | 2026-11-25 |
 | Analyse from the list | One click per conversation, opens a live run page | Analyse button in `/conversations` · [demo](http://hindsight.localhost:3100/demo#single-run) | 2026-11-25 |
+| Analyse several at once | Pick conversations (or select all filtered) and run them as one batch, with a cost estimate in the selection bar | `/conversations` with rows ticked | 2026-11-26 |
 | Live run page | N of M, segmented progress bar, ETA and rate, totals, "Working on now" with streamed thinking and answer characters, sortable and filterable call table, rows flash on change | `/analysis/runs/<id>` while a batch runs · [demo](http://hindsight.localhost:3100/demo#batch-run) | 2026-11-26 |
 | Cost and usage log | Tokens, cost, duration, prompt size per call; daily spend; estimate for what's left | `/analysis` · [demo](http://hindsight.localhost:3100/demo#costs) | 2026-11-25 |
 | Plan usage | Five-hour and weekly utilisation read from every call, with a forecast of when a window runs out | `/analysis` limits card · [demo](http://hindsight.localhost:3100/demo#costs) | 2026-11-25 |
@@ -118,6 +120,8 @@ Your Claude Code history in Postgres, browsable and searchable, plus a "meta Cla
 | Old usage reading | Trusted until its window resets (usage only rises within a window), ignored after | — |
 | Re-running install-nightly.sh | Keeps the time and on/off saved in Settings | — |
 | Invalid settings saved | Each field falls back to its default; concurrency clamps to 1–4 | — |
+| Bulk run past a usage limit | Picked conversations stop like any batch; queued tool designs are each re-checked and the rest marked stopped | Lower the 5-hour limit, design two tools |
+| Bulk ids from the page | Validated (UUIDs, pattern length) and passed as arguments, never through a shell | — |
 
 ## 5. Insights, diffs and Apply
 

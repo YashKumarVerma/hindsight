@@ -9,12 +9,24 @@ import { getSettings } from "@/lib/settings"
 //   { action: "session", session_id } -> one conversation; returns run_id so the UI can open the run page
 //   { action: "sessions" | "synthesize" | "all" } -> all pending conversations / proposals / both
 export async function POST(req: Request) {
-  const { action, session_id, pattern, run_id, when, until_reset } = (await req.json().catch(() => ({}))) as {
-    action?: string; session_id?: string; pattern?: string; run_id?: number; when?: string; until_reset?: boolean
+  const { action, session_id, session_ids, pattern, patterns, run_id, when, until_reset } = (await req.json().catch(() => ({}))) as {
+    action?: string; session_id?: string; session_ids?: string[]; pattern?: string; patterns?: string[]; run_id?: number; when?: string; until_reset?: boolean
   }
   const MODEL = process.env.ANALYSIS_MODEL ?? (await getSettings()).model
-  if (!["session", "sessions", "synthesize", "all", "tool", "stop"].includes(action ?? "")) {
-    return Response.json({ error: "action must be 'session', 'sessions', 'synthesize', 'all', 'tool' or 'stop'." }, { status: 400 })
+  if (!["session", "sessions", "synthesize", "all", "tool", "tools", "stop"].includes(action ?? "")) {
+    return Response.json({ error: "action must be 'session', 'sessions', 'synthesize', 'all', 'tool', 'tools' or 'stop'." }, { status: 400 })
+  }
+  const analyser = path.join(process.cwd(), "scripts", "analyze.ts")
+  // Argument arrays, no shell: ids and patterns come from the page.
+  const spawnAnalyser = (args: string[]) => spawn(process.execPath, [analyser, ...args], { detached: true, stdio: "ignore", cwd: process.cwd() }).unref()
+
+  // { action: "tools", patterns }: design several tools, one run each, done one after another by one process.
+  if (action === "tools") {
+    const list = [...new Set((patterns ?? []).filter((p) => typeof p === "string" && p.trim() && p.length <= 200))].slice(0, 20)
+    if (!list.length) return Response.json({ error: "patterns must be a list of Bash patterns from the Tools page." }, { status: 400 })
+    const runs = await q<{ run_id: number }>(`INSERT INTO claude.analysis_runs (kind, model, subject) SELECT 'tool', $1, unnest($2::text[]) RETURNING run_id::int`, [MODEL, list])
+    spawnAnalyser(["tools", "--runs", runs.map((r) => r.run_id).join(",")])
+    return Response.json({ run_ids: runs.map((r) => r.run_id) }, { status: 202 })
   }
   // { action: "stop", run_id, when: "now" | "reset" }: the analyser polls stop_at, starts nothing new 2 min before it and kills running calls 30 s before.
   if (action === "stop") {
@@ -47,6 +59,15 @@ export async function POST(req: Request) {
 
   const script = path.join(process.cwd(), "scripts", "analyze.ts")
   const run = (cmd: string) => spawn("/bin/bash", ["-c", cmd], { detached: true, stdio: "ignore", cwd: process.cwd() }).unref()
+
+  // { action: "sessions", session_ids }: conversations picked on the Conversations page, as one batch run.
+  if (action === "sessions" && session_ids) {
+    const ids = [...new Set(session_ids.filter((id) => typeof id === "string" && isUuid(id)))].slice(0, 300)
+    if (!ids.length) return Response.json({ error: "session_ids must be conversation ids." }, { status: 400 })
+    const [{ run_id: batch }] = await q<{ run_id: number }>(`INSERT INTO claude.analysis_runs (kind, model, sessions_total) VALUES ('session', $1, $2) RETURNING run_id::int`, [MODEL, ids.length])
+    spawnAnalyser(["sessions", "--sessions", ids.join(","), "--run", String(batch)])
+    return Response.json({ run_id: batch }, { status: 202 })
+  }
 
   if (action === "session") {
     if (!session_id || !isUuid(session_id)) return Response.json({ error: "session_id must be a conversation id." }, { status: 400 })

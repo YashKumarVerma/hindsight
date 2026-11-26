@@ -8,6 +8,7 @@ import { Badge } from "@/components/ui/badge"
 import { Input } from "@/components/ui/input"
 import type { DashboardRow } from "@/lib/queries"
 import { AnalyseButton } from "@/components/analyse-button"
+import { SelectionBar } from "@/components/selection-bar"
 import { cn } from "@/lib/utils"
 
 type SortKey = "title" | "is_analyzed" | "ended_at" | "duration" | "prompts" | "replies" | "tool_calls" | "subagents" | "output_tokens" | "cost_usd"
@@ -44,7 +45,7 @@ function Th({ k, sort, onSort, children, className }: { k: SortKey; sort: Sort; 
   )
 }
 
-export function DashboardTable({ rows }: { rows: DashboardRow[] }) {
+export function DashboardTable({ rows, avgCost }: { rows: DashboardRow[]; avgCost: number | null }) {
   const router = useRouter()
   const [query, setQuery] = useState("")
   const [project, setProject] = useState("all")
@@ -52,6 +53,20 @@ export function DashboardTable({ rows }: { rows: DashboardRow[] }) {
   const [analysis, setAnalysis] = useState<"all" | "yes" | "no" | "blocked">("all")
   const [sort, setSort] = useState<Sort>({ key: "ended_at", desc: true })
   const [now] = useState(() => Date.now())
+  const [picked, setPicked] = useState<Set<string>>(() => new Set())
+  const [starting, setStarting] = useState(false)
+  const [startError, setStartError] = useState<string | null>(null)
+  const toggle = (id: string) => setPicked((p) => { const n = new Set(p); if (n.has(id)) n.delete(id); else n.add(id); return n })
+  async function analysePicked() {
+    setStarting(true)
+    setStartError(null)
+    const r = await fetch("/api/analysis", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "sessions", session_ids: [...picked] }) })
+    const body = await r.json().catch(() => ({}))
+    setStarting(false)
+    if (r.ok) return router.push(`/analysis/runs/${body.run_id}`)
+    if (r.status === 409 && body.run_id) return setStartError(`${body.error} Stop it or wait for it to finish (run #${body.run_id}).`)
+    setStartError(body.error ?? "Could not start the analysis.")
+  }
 
   const projects = useMemo(() => {
     const counts = new Map<string, number>()
@@ -135,6 +150,12 @@ export function DashboardTable({ rows }: { rows: DashboardRow[] }) {
         <table className="w-full text-sm">
           <thead className="bg-muted/50 text-left text-xs text-muted-foreground">
             <tr>
+              <th className="w-8 py-2 pl-3">
+                <input type="checkbox" aria-label="Select all shown" className="size-4 cursor-pointer align-middle accent-foreground"
+                  checked={filtered.length > 0 && filtered.every((r) => picked.has(r.id))}
+                  ref={(el) => { if (el) el.indeterminate = filtered.some((r) => picked.has(r.id)) && !filtered.every((r) => picked.has(r.id)) }}
+                  onChange={(e) => setPicked((p) => { const n = new Set(p); filtered.forEach((r) => (e.target.checked ? n.add(r.id) : n.delete(r.id))); return n })} />
+              </th>
               <Th sort={sort} onSort={setSort} k="title">Conversation</Th>
               <Th sort={sort} onSort={setSort} k="is_analyzed">Analysed</Th>
               <Th sort={sort} onSort={setSort} k="ended_at">Last activity</Th>
@@ -151,7 +172,10 @@ export function DashboardTable({ rows }: { rows: DashboardRow[] }) {
           </thead>
           <tbody className="tabular-nums">
             {filtered.map((r) => (
-              <tr key={r.id} className="cursor-pointer border-t align-top hover:bg-muted/40" onClick={() => router.push(`/s/${r.id}`)}>
+              <tr key={r.id} className={cn("cursor-pointer border-t align-top hover:bg-muted/40", picked.has(r.id) && "bg-muted/50")} onClick={() => router.push(`/s/${r.id}`)}>
+                <td className="py-2.5 pl-3" onClick={(e) => e.stopPropagation()}>
+                  {r.prompts > 0 && <input type="checkbox" aria-label={`Select ${r.title}`} className="size-4 cursor-pointer align-middle accent-foreground" checked={picked.has(r.id)} onChange={() => toggle(r.id)} />}
+                </td>
                 <td className="max-w-[22rem] px-3 py-2.5">
                   <Link href={`/s/${r.id}`} className="line-clamp-2 font-medium hover:underline" onClick={(e) => e.stopPropagation()}>{r.title}</Link>
                   <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
@@ -192,11 +216,14 @@ export function DashboardTable({ rows }: { rows: DashboardRow[] }) {
               </tr>
             ))}
             {filtered.length === 0 && (
-              <tr><td colSpan={12} className="px-3 py-10 text-center text-muted-foreground">No conversations match these filters.</td></tr>
+              <tr><td colSpan={13} className="px-3 py-10 text-center text-muted-foreground">No conversations match these filters.</td></tr>
             )}
           </tbody>
         </table>
       </div>
+      <SelectionBar count={picked.size} noun="conversation" action={`Analyse ${picked.size}`} busy={starting} error={startError}
+        detail={avgCost ? `about $${(avgCost * picked.size).toFixed(2)} at $${avgCost.toFixed(2)} each; your usage limits apply` : "your usage limits apply"}
+        onRun={analysePicked} onClear={() => { setPicked(new Set()); setStartError(null) }} />
     </div>
   )
 }

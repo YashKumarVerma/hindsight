@@ -740,6 +740,40 @@ async function main() {
     return
   }
 
+  // Several tool designs picked on the Tools page: one run per pattern (created by the API), done one after another.
+  if (cmd === "tools") {
+    const ids = (flag("runs") ?? "").split(",").filter((x) => /^\d+$/.test(x)).map(Number)
+    try {
+      for (let i = 0; i < ids.length; i++) {
+        const runId = ids[i]
+        const [r] = await q<{ subject: string | null }>(`SELECT subject FROM claude.analysis_runs WHERE run_id = $1 AND status = 'running'`, [runId])
+        if (!r?.subject) continue
+        const [u] = await q<{ five: number | null; seven: number | null }>(`
+          SELECT CASE WHEN five_hour_resets_at > now() THEN five_hour_utilization::float END AS five,
+                 CASE WHEN seven_day_resets_at > now() THEN seven_day_utilization::float END AS seven
+          FROM claude.rate_limit_snapshots ORDER BY captured_at DESC LIMIT 1`)
+        const limit = u ? usageStopReason(SETTINGS, u.five, u.seven) : null
+        if (limit) {
+          await q(`UPDATE claude.analysis_runs SET status = 'stopped', finished_at = clock_timestamp(), stop_reason = $2 WHERE run_id = ANY($1::bigint[]) AND status = 'running'`, [ids.slice(i), limit])
+          console.log(limit)
+          break
+        }
+        await q(`UPDATE claude.analysis_runs SET model = $2, started_at = clock_timestamp() WHERE run_id = $1`, [runId, MODEL])
+        try {
+          const d = await designTool(r.subject, runId)
+          console.log(`tool proposal ${d.proposal_id} for "${r.subject}", $${d.cost.toFixed(3)}`)
+          await q(`UPDATE claude.analysis_runs SET status = 'success', finished_at = clock_timestamp() WHERE run_id = $1`, [runId])
+        } catch (e) {
+          await q(`UPDATE claude.analysis_runs SET status = 'failed', finished_at = clock_timestamp(), error = $2 WHERE run_id = $1`, [runId, (e as Error).message.slice(0, 4000)])
+          console.error(`✗ ${r.subject}: ${(e as Error).message.slice(0, 300)}`)
+        }
+      }
+    } finally {
+      await db.end()
+    }
+    return
+  }
+
   // Tool design: one call, its own table, so it skips the analysis lock like rebuild.
   if (cmd === "tool") {
     const pattern = flag("pattern")
@@ -827,10 +861,12 @@ async function main() {
       else await rebuildMany(r.updateIds, runId)
     } else {
       const only = flag("session")
+      // --sessions a,b,c: conversations picked on the Conversations page, analysed whatever their state.
+      const picked = (flag("sessions") ?? "").split(",").filter((id) => /^[0-9a-f-]{36}$/i.test(id))
       const limit = Number(flag("limit") ?? 1000)
       const concurrency = Number(flag("concurrency") ?? SETTINGS.concurrency)
       // Idle for 30 min = finished. Conversations with skills go first; re-analyse when new messages arrived.
-      const todo = only ? [{ session_id: only }] : await q<{ session_id: string }>(`
+      const todo = only ? [{ session_id: only }] : picked.length ? picked.map((session_id) => ({ session_id })) : await q<{ session_id: string }>(`
         SELECT s.session_id FROM claude.sessions s
         WHERE s.ended_at < now() - interval '30 minutes'
           AND EXISTS (SELECT 1 FROM claude.messages m WHERE m.session_id = s.session_id AND m.kind = 'prompt' AND NOT m.is_inherited)

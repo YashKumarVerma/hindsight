@@ -62,7 +62,7 @@ Your Claude Code history in Postgres, browsable and searchable, plus a "meta Cla
 |---|---|---|---|
 | Tools page | Every tool call across your history: totals, failure rate, Bash share, how much Bash duplicates built-in tools | `/tools` top tiles · [demo](http://hindsight.localhost:3100/demo#tools) | 2026-11-26 |
 | Bash patterns | 10k Bash commands reduced to ~600 patterns (`git push`, `glab api`, `curl gitlab…/api`), sortable by calls, conversations, failures; examples open the exact message | `/tools#patterns`, one row expanded | 2026-11-26 |
-| Build-a-tool candidates | Patterns ranked by how many conversations repeat them, weighted up when they fail; git and shell plumbing left out | `/tools#candidates` | 2026-11-26 |
+| Build-a-tool candidates | Ranked table of patterns by how many conversations repeat them, weighted up when they fail; git and shell plumbing left out. Each row has **Design tool**, or **View N designs** once proposals exist | `/tools#candidates` | 2026-11-26 |
 | Recurring failures | Tool errors grouped by shape, with examples | `/tools#failures` · [demo](http://hindsight.localhost:3100/demo#tool-failures) | 2026-11-26 |
 | Per-tool table | Calls, failures, conversations, 30-day sparkline, MCP server | `/tools#tools` | 2026-11-26 |
 | Pattern page | Every call in one pattern (newest 200, failures always included), filter to failures, each linking to the message | `/tools/pattern?p=…` · [demo](http://hindsight.localhost:3100/demo#tool-pattern) | 2026-11-26 |

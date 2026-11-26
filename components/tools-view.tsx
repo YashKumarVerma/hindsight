@@ -4,6 +4,7 @@ import Link from "next/link"
 import { useMemo, useState } from "react"
 import { ArrowDown, Search, Sparkles, Wrench } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import type { Example, ToolUsage } from "@/lib/tool-usage"
 import { cn } from "@/lib/utils"
@@ -67,10 +68,13 @@ function Spark({ daily }: { daily: number[] }) {
 
 const SECTIONS = [["candidates", "Build a tool"], ["failures", "Failures"], ["patterns", "Bash patterns"], ["tools", "All tools"]] as const
 
-export function ToolsView({ data }: { data: ToolUsage }) {
+export function ToolsView({ data, designed }: { data: ToolUsage; designed: Record<string, number> }) {
   const [now] = useState(() => Date.now())
   const [query, setQuery] = useState("")
   const [hideOverlap, setHideOverlap] = useState(false)
+  const [allErrors, setAllErrors] = useState(false)
+  const [allPatterns, setAllPatterns] = useState(false)
+  const [allTools, setAllTools] = useState(false)
   const [sortBy, setSortBy] = useState<"calls" | "sessions" | "errors">("calls")
   const t = data.totals
 
@@ -103,25 +107,51 @@ export function ToolsView({ data }: { data: ToolUsage }) {
       <section id="candidates" className="scroll-mt-4 space-y-3">
         <div>
           <h2 className="flex items-center gap-2 text-lg font-semibold"><Wrench className="size-4" />Build a tool for these</h2>
-          <p className="text-sm text-muted-foreground">Commands Claude rebuilds by hand in many conversations, ranked by how widely they recur, weighted up when they fail. Plain git and shell plumbing are left out.</p>
+          <p className="text-sm text-muted-foreground">Commands Claude rebuilds by hand in many conversations, ranked by how widely they recur and weighted up when they fail. Open one to see every call and have Claude design a script or skill for it.</p>
         </div>
-        <div className="grid gap-3 lg:grid-cols-2">
-          {data.candidates.map((c, i) => (
-            <Fold key={c.sig} className="group rounded-xl border bg-card p-4" open={i < 2} examples={c.examples} summary={
-              <summary className="flex cursor-pointer list-none items-start gap-3">
-                <span className="mt-0.5 w-5 shrink-0 text-right text-sm text-muted-foreground tabular-nums">{i + 1}</span>
-                <div className="min-w-0 flex-1">
-                  <code className="font-mono text-sm font-medium break-all">{c.sig}</code>
-                  <Link href={`/tools/pattern?p=${encodeURIComponent(c.sig)}`} onClick={(e) => e.stopPropagation()} className="ml-2 inline-flex items-center gap-1 rounded-full border px-2 py-0.5 align-middle text-xs font-medium hover:bg-muted">
-                    <Sparkles className="size-3" />Open and design a tool
-                  </Link>
-                  <div className="mt-1 flex flex-wrap gap-1.5 text-xs text-muted-foreground">
-                    {c.why.map((w) => <span key={w} className={cn("rounded-full border px-2 py-0.5", w.includes("failed") && "border-destructive/40 text-destructive")}>{w}</span>)}
-                  </div>
-                </div>
-                <span className="shrink-0 text-xs text-muted-foreground group-open:hidden">examples</span>
-              </summary>} />
-          ))}
+        <div className="overflow-x-auto rounded-xl border bg-card">
+          <table className="w-full text-sm">
+            <thead className="text-left text-xs text-muted-foreground">
+              <tr>
+                <th className="w-10 px-3 py-2 text-right font-medium">#</th>
+                <th className="px-3 py-2 font-medium">Pattern</th>
+                <th className="px-3 py-2 text-right font-medium">Conversations</th>
+                <th className="px-3 py-2 text-right font-medium">Calls</th>
+                <th className="px-3 py-2 font-medium">Failed</th>
+                <th className="hidden px-3 py-2 font-medium lg:table-cell">Projects</th>
+                <th className="px-3 py-2" />
+              </tr>
+            </thead>
+            <tbody className="tabular-nums">
+              {data.candidates.map((c, i) => {
+                const href = `/tools/pattern?p=${encodeURIComponent(c.sig)}`
+                const designs = designed[c.sig] ?? 0
+                const rate = c.errors / c.calls
+                return (
+                  <tr key={c.sig} className="group border-t hover:bg-muted/30">
+                    <td className="px-3 py-2.5 text-right text-muted-foreground">{i + 1}</td>
+                    <td className="px-3 py-2.5"><Link href={href} className="font-mono font-medium break-all group-hover:underline">{c.sig}</Link></td>
+                    <td className="px-3 py-2.5 text-right">{n(c.sessions)}</td>
+                    <td className="px-3 py-2.5 text-right text-muted-foreground">{n(c.calls)}</td>
+                    <td className="px-3 py-2.5">
+                      {c.errors ? (
+                        <div className="flex items-center gap-2" title={`${c.errors} of ${c.calls} calls failed`}>
+                          <div className="h-1.5 w-16 rounded-full bg-muted"><div className="h-1.5 rounded-full bg-destructive" style={{ width: `${Math.min(100, Math.max(6, rate * 400))}%` }} /></div>
+                          <span className="text-xs text-destructive">{pct(c.errors, c.calls)}</span>
+                        </div>
+                      ) : <span className="text-xs text-muted-foreground">none</span>}
+                    </td>
+                    <td className="hidden max-w-56 truncate px-3 py-2.5 text-xs text-muted-foreground lg:table-cell">{c.projects.join(", ")}</td>
+                    <td className="px-3 py-2 text-right whitespace-nowrap">
+                      <Button size="sm" variant={designs ? "outline" : "default"} className="h-7" nativeButton={false} render={<Link href={href} />}>
+                        <Sparkles className="size-3.5" />{designs ? `View ${designs} design${designs > 1 ? "s" : ""}` : "Design tool"}
+                      </Button>
+                    </td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
         </div>
       </section>
 
@@ -131,7 +161,7 @@ export function ToolsView({ data }: { data: ToolUsage }) {
           <p className="text-sm text-muted-foreground">Tool errors grouped by their shape (paths, numbers and quoted text masked). Rejections and permission blocks are yours or your settings; the rest are things a tool or a skill line could prevent.</p>
         </div>
         <div className="divide-y rounded-xl border bg-card">
-          {data.errors.slice(0, 40).map((e) => (
+          {data.errors.slice(0, allErrors ? 40 : 10).map((e) => (
             <Fold key={`${e.tool}-${e.sig}`} className="px-4 py-2.5" examples={e.examples} summary={
               <summary className="flex cursor-pointer list-none items-center gap-3 text-sm">
                 <span className="w-10 shrink-0 text-right font-medium tabular-nums">{e.count}</span>
@@ -141,6 +171,7 @@ export function ToolsView({ data }: { data: ToolUsage }) {
               </summary>} />
           ))}
         </div>
+              {!allErrors && data.errors.length > 10 && <Button variant="outline" size="sm" className="w-full" onClick={() => setAllErrors(true)}>Show {Math.min(40, data.errors.length) - 10} more failure types</Button>}
       </section>
 
       <section id="patterns" className="scroll-mt-4 space-y-3">
@@ -172,7 +203,7 @@ export function ToolsView({ data }: { data: ToolUsage }) {
               </tr>
             </thead>
             <tbody className="tabular-nums">
-              {patterns.slice(0, 120).map((p) => (
+              {patterns.slice(0, allPatterns ? 150 : 25).map((p) => (
                 <tr key={p.sig} className="border-t align-top">
                   <td className="max-w-md px-3 py-2">
                     <Fold examples={p.examples} summary={
@@ -191,6 +222,7 @@ export function ToolsView({ data }: { data: ToolUsage }) {
             </tbody>
           </table>
         </div>
+              {!allPatterns && patterns.length > 25 && <Button variant="outline" size="sm" className="w-full" onClick={() => setAllPatterns(true)}>Show all {Math.min(150, patterns.length)} patterns</Button>}
       </section>
 
       <section id="tools" className="scroll-mt-4 space-y-3">
@@ -205,12 +237,12 @@ export function ToolsView({ data }: { data: ToolUsage }) {
               </tr>
             </thead>
             <tbody className="tabular-nums">
-              {data.tools.map((x) => (
+              {data.tools.slice(0, allTools ? undefined : 15).map((x) => (
                 <tr key={x.name} className="border-t">
                   <td className="px-3 py-2 font-mono text-xs">{toolLabel(x.name)}</td>
                   <td className="px-3 py-2 text-xs text-muted-foreground">{x.kind === "mcp" ? x.server ?? "MCP" : x.kind}</td>
                   <td className="px-3 py-2 text-right">{n(x.calls)}</td>
-                  <td className={cn("px-3 py-2 text-right", x.errors && "text-destructive")}>{x.errors ? `${x.errors} · ${pct(x.errors, x.calls)}` : "—"}</td>
+                  <td className={cn("px-3 py-2 text-right whitespace-nowrap", x.errors && "text-destructive")}>{x.errors ? `${x.errors} · ${pct(x.errors, x.calls)}` : "—"}</td>
                   <td className="px-3 py-2 text-right">{n(x.sessions)}</td>
                   <td className="px-3 py-2"><Spark daily={x.daily} /></td>
                   <td className="px-3 py-2 text-xs whitespace-nowrap text-muted-foreground">{ago(x.last, now)}</td>
@@ -219,6 +251,7 @@ export function ToolsView({ data }: { data: ToolUsage }) {
             </tbody>
           </table>
         </div>
+              {!allTools && data.tools.length > 15 && <Button variant="outline" size="sm" className="w-full" onClick={() => setAllTools(true)}>Show all {data.tools.length} tools</Button>}
       </section>
     </div>
   )

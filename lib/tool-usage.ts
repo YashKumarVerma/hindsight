@@ -149,3 +149,9 @@ export const getToolRun = (pattern: string) =>
     SELECT r.run_id::int, r.status::text, r.error FROM claude.analysis_runs r
     WHERE r.kind = 'tool' AND r.subject = $1 AND r.started_at > now() - interval '30 minutes'
       AND NOT EXISTS (SELECT 1 FROM claude.tool_proposals p WHERE p.run_id = r.run_id) ORDER BY r.run_id DESC LIMIT 1`, [pattern])
+
+// How many designs exist per pattern, so the Tools page can say "View 2 designs" instead of "Design tool".
+export async function getDesignCounts(): Promise<Record<string, number>> {
+  const rows = await q<{ pattern: string; n: number }>(`SELECT pattern, count(*)::int AS n FROM claude.tool_proposals GROUP BY pattern`)
+  return Object.fromEntries(rows.map((r) => [r.pattern, r.n]))
+}

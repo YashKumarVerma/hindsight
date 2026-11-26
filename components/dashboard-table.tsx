@@ -3,7 +3,7 @@
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useMemo, useState } from "react"
-import { ArrowDown, ArrowUp, CircleCheck, CircleDashed, GitFork, GitPullRequest } from "lucide-react"
+import { ArrowDown, ArrowUp, CircleCheck, CircleDashed, GitFork, GitPullRequest, ShieldAlert } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Input } from "@/components/ui/input"
 import type { DashboardRow } from "@/lib/queries"
@@ -49,7 +49,7 @@ export function DashboardTable({ rows }: { rows: DashboardRow[] }) {
   const [query, setQuery] = useState("")
   const [project, setProject] = useState("all")
   const [range, setRange] = useState<keyof typeof RANGES>("all")
-  const [analysis, setAnalysis] = useState<"all" | "yes" | "no">("all")
+  const [analysis, setAnalysis] = useState<"all" | "yes" | "no" | "blocked">("all")
   const [sort, setSort] = useState<Sort>({ key: "ended_at", desc: true })
   const [now] = useState(() => Date.now())
 
@@ -65,7 +65,7 @@ export function DashboardTable({ rows }: { rows: DashboardRow[] }) {
     const out = rows.filter(
       (r) =>
         (project === "all" || r.project === project) &&
-        (analysis === "all" || r.is_analyzed === (analysis === "yes")) &&
+        (analysis === "all" || (analysis === "blocked" ? !!r.analysis_blocked : r.is_analyzed === (analysis === "yes"))) &&
         (!cutoff || (r.ended_at && new Date(r.ended_at).getTime() >= cutoff)) &&
         (!needle || `${r.title} ${r.project} ${r.git_branch ?? ""} ${(r.skills ?? []).join(" ")}`.toLowerCase().includes(needle)),
     )
@@ -88,6 +88,7 @@ export function DashboardTable({ rows }: { rows: DashboardRow[] }) {
 
   const filtersOn = query || project !== "all" || range !== "all" || analysis !== "all"
   const analyzedCount = rows.filter((r) => r.is_analyzed).length
+  const blockedCount = rows.filter((r) => r.analysis_blocked).length
   const select = "h-9 rounded-md border bg-background px-2.5 text-sm"
 
   return (
@@ -116,10 +117,11 @@ export function DashboardTable({ rows }: { rows: DashboardRow[] }) {
         <select id="dash-range" className={select} value={range} onChange={(e) => setRange(e.target.value as keyof typeof RANGES)}>
           {Object.entries(RANGES).map(([k, label]) => <option key={k} value={k}>{label}</option>)}
         </select>
-        <select id="dash-analysis" className={select} value={analysis} onChange={(e) => setAnalysis(e.target.value as "all" | "yes" | "no")}>
+        <select id="dash-analysis" className={select} value={analysis} onChange={(e) => setAnalysis(e.target.value as "all" | "yes" | "no" | "blocked")}>
           <option value="all">Analysed or not</option>
           <option value="yes">Analysed ({analyzedCount})</option>
           <option value="no">Not analysed ({rows.length - analyzedCount})</option>
+          {blockedCount > 0 && <option value="blocked">Blocked ({blockedCount})</option>}
         </select>
         {filtersOn && (
           <button className="text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground" onClick={() => { setQuery(""); setProject("all"); setRange("all"); setAnalysis("all") }}>
@@ -160,8 +162,10 @@ export function DashboardTable({ rows }: { rows: DashboardRow[] }) {
                     {(r.models ?? []).map((m) => <span key={m}>{m.replace("claude-", "")}</span>)}
                   </div>
                 </td>
-                <td className="px-3 py-2.5 whitespace-nowrap" title={r.analyzed_at ? `Analysed ${fmtDate(r.analyzed_at)}` : "Not analysed yet"}>
-                  {r.is_analyzed ? (
+                <td className="px-3 py-2.5 whitespace-nowrap" title={r.analysis_blocked ? `Claude's safeguards refused to analyse this (${r.analysis_blocked}). Batch runs skip it; Re-analyse retries.` : r.analyzed_at ? `Analysed ${fmtDate(r.analyzed_at)}` : "Not analysed yet"}>
+                  {r.analysis_blocked ? (
+                    <span className="inline-flex items-center gap-1 text-amber-700 dark:text-amber-400"><ShieldAlert className="size-3.5" />Blocked</span>
+                  ) : r.is_analyzed ? (
                     <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-400"><CircleCheck className="size-3.5" />Yes</span>
                   ) : (
                     <span className="inline-flex items-center gap-1 text-muted-foreground"><CircleDashed className="size-3.5" />No</span>

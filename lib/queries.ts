@@ -18,6 +18,7 @@ export type SessionDetail = {
   cost_usd: number | null; human_messages: number; tool_calls: number; subagents: number; output_tokens: number | null
   models: string[] | null; prs: { url: string; number: number; repo: string }[] | null
   forked_from: string | null; forked_from_title: string | null; entrypoint: string | null; cli_version: string | null
+  analysis_blocked: string | null
 }
 
 export async function getSession(id: string) {
@@ -29,7 +30,8 @@ export async function getSession(id: string) {
            (SELECT array_agg(DISTINCT model) FROM claude.messages m WHERE m.session_id = s.session_id AND m.model IS NOT NULL AND m.model <> '<synthetic>') AS models,
            (SELECT json_agg(json_build_object('url', pr_url, 'number', pr_number, 'repo', pr_repository) ORDER BY first_seen_at) FROM claude.pr_links l WHERE l.session_id = s.session_id) AS prs,
            s.forked_from_session_id AS forked_from,
-           (SELECT coalesce(f.custom_title, f.ai_title) FROM claude.sessions f WHERE f.session_id = s.forked_from_session_id) AS forked_from_title
+           (SELECT coalesce(f.custom_title, f.ai_title) FROM claude.sessions f WHERE f.session_id = s.forked_from_session_id) AS forked_from_title,
+           s.analysis_blocked
     FROM claude.sessions s JOIN claude.v_session_summary v USING (session_id)
     WHERE s.session_id = $1`, [id])
   return s
@@ -184,7 +186,7 @@ export type DashboardRow = {
   id: string; title: string; project: string; git_branch: string | null; started_at: Date | null; ended_at: Date | null
   prompts: number; replies: number; tool_calls: number; tool_errors: number; subagents: number; output_tokens: number | null
   cost_usd: number | null; models: string[] | null; skills: string[] | null; prs: number; forked: boolean
-  is_analyzed: boolean; analyzed_at: Date | null
+  is_analyzed: boolean; analyzed_at: Date | null; analysis_blocked: string | null
 }
 
 export const listDashboard = () =>
@@ -200,7 +202,7 @@ export const listDashboard = () =>
            (SELECT array_agg(DISTINCT si.skill_name ORDER BY si.skill_name) FROM claude.skill_invocations si WHERE si.session_id = s.session_id AND NOT si.is_inherited) AS skills,
            (SELECT count(*)::int FROM claude.pr_links l WHERE l.session_id = s.session_id) AS prs,
            s.forked_from_session_id IS NOT NULL AS forked,
-           s.is_analyzed, s.analyzed_at
+           s.is_analyzed, s.analyzed_at, s.analysis_blocked
     FROM claude.sessions s
     JOIN claude.projects p USING (project_id)
     LEFT JOIN (
@@ -262,7 +264,7 @@ export async function getInsights() {
     SELECT (SELECT count(*)::int FROM claude.sessions WHERE is_analyzed) AS analyzed,
            (SELECT count(*)::int FROM claude.sessions s WHERE s.ended_at < now() - interval '30 minutes'
               AND EXISTS (SELECT 1 FROM claude.messages m WHERE m.session_id = s.session_id AND m.kind = 'prompt' AND NOT m.is_inherited)
-              AND (NOT s.is_analyzed OR s.ended_at > s.analyzed_at)) AS pending,
+              AND s.analysis_blocked IS NULL AND (NOT s.is_analyzed OR s.ended_at > s.analyzed_at)) AS pending,
            (SELECT coalesce(sum(cost_usd), 0)::float FROM claude.analysis_runs) AS total_cost`)
   for (const p of proposals) p.disk = readSkill(p.name)
   return { proposals, findings, runs, stats }
@@ -330,7 +332,7 @@ export async function getAnalysisDashboard() {
            (SELECT count(*)::int FROM claude.sessions WHERE is_analyzed) AS analyzed,
            (SELECT count(*)::int FROM claude.sessions s WHERE s.ended_at < now() - interval '30 minutes'
               AND EXISTS (SELECT 1 FROM claude.messages m WHERE m.session_id = s.session_id AND m.kind = 'prompt' AND NOT m.is_inherited)
-              AND (NOT s.is_analyzed OR s.ended_at > s.analyzed_at)) AS pending
+              AND s.analysis_blocked IS NULL AND (NOT s.is_analyzed OR s.ended_at > s.analyzed_at)) AS pending
     FROM claude.analysis_calls c`)
   const daily = await q<{ day: string; calls: number; cost_usd: number; tokens: number }>(`
     SELECT to_char(date_trunc('day', c.started_at AT TIME ZONE 'Asia/Kolkata'), 'YYYY-MM-DD') AS day, count(*)::int AS calls,
@@ -360,7 +362,7 @@ export async function getAnalysisDashboard() {
       SELECT s.session_id FROM claude.sessions s
       WHERE s.ended_at < now() - interval '30 minutes'
         AND EXISTS (SELECT 1 FROM claude.messages m WHERE m.session_id = s.session_id AND m.kind = 'prompt' AND NOT m.is_inherited)
-        AND (NOT s.is_analyzed OR s.ended_at > s.analyzed_at)),
+        AND s.analysis_blocked IS NULL AND (NOT s.is_analyzed OR s.ended_at > s.analyzed_at)),
     lines AS (
       SELECT p.session_id, sum(CASE m.kind
           WHEN 'prompt' THEN least(length(coalesce(m.text, '')), 3000) + 30

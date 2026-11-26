@@ -1,6 +1,6 @@
 import Link from "next/link"
 import { notFound } from "next/navigation"
-import { GitBranch, GitFork, GitPullRequest, Folder, Sparkles } from "lucide-react"
+import { GitBranch, GitFork, GitPullRequest, Folder, ShieldAlert, Sparkles } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { SidebarTrigger } from "@/components/ui/sidebar"
 import { Timeline, type SubagentMap } from "@/components/timeline"
@@ -55,7 +55,7 @@ export default async function SessionPage(props: PageProps<"/s/[id]">) {
             {session.git_branch && session.git_branch !== "HEAD" && <span className="flex items-center gap-1.5"><GitBranch className="size-3.5" />{session.git_branch}</span>}
             {fmtDuration(session.started_at, session.ended_at) && <span>{fmtDuration(session.started_at, session.ended_at)}</span>}
             {session.entrypoint && <span>{session.entrypoint} {session.cli_version}</span>}
-            {session.human_messages > 0 && <span className="ml-auto"><AnalyseButton sessionId={session.id} analysed={!!insight} /></span>}
+            {session.human_messages > 0 && <span className="ml-auto"><AnalyseButton sessionId={session.id} analysed={!!insight || !!session.analysis_blocked} /></span>}
           </div>
           <div className="flex flex-wrap gap-1.5">
             {(session.models ?? []).map((m) => <Badge key={m} variant="secondary">{m}</Badge>)}
@@ -83,6 +83,16 @@ export default async function SessionPage(props: PageProps<"/s/[id]">) {
             </div>
           )}
         </section>
+
+        {session.analysis_blocked && (
+          <section className="mb-8 flex gap-2 rounded-xl border border-amber-500/40 bg-amber-500/5 p-4 text-sm">
+            <ShieldAlert className="mt-0.5 size-4 shrink-0 text-amber-600 dark:text-amber-400" />
+            <div>
+              <div className="font-medium">Analysis blocked by Claude&apos;s safeguards <span className="font-normal text-muted-foreground">({session.analysis_blocked})</span></div>
+              <p className="text-muted-foreground">Claude refused to review this conversation, so it&apos;s marked done and batch runs skip it. Re-analyse retries it once, at the usual cost.</p>
+            </div>
+          </section>
+        )}
 
         {insight && (
           <section className="mb-8 space-y-2 rounded-xl border border-dashed bg-muted/20 p-4 text-sm">

@@ -323,6 +323,13 @@ async function buildSessionPrompt(sessionId: string) {
   return { prompt, skills }
 }
 
+// "API Error: ... safeguards flagged this message ... Details: `[cyber]`" -> "cyber"; null for other failures.
+function safeguardReason(e: unknown) {
+  const msg = String((e as Error)?.message ?? e)
+  if (!/safeguards flagged|usage polic/i.test(msg)) return null
+  return msg.match(/Details: `\[([a-z_-]+)\]`/i)?.[1] ?? "safeguards"
+}
+
 async function analyzeSession(sessionId: string, runId: number) {
   const { prompt } = await buildSessionPrompt(sessionId)
   const callId = await startCall(runId, "session", sessionId, prompt.length)
@@ -331,6 +338,9 @@ async function analyzeSession(sessionId: string, runId: number) {
     result = await askClaude<SessionOut>(SESSION_SYSTEM, prompt, SESSION_SCHEMA, callId)
   } catch (e) {
     await failCall(callId, e)
+    const reason = safeguardReason(e)
+    // Retrying a refusal costs the same and gets the same answer; mark it done so batch runs skip it.
+    if (reason) await q(`UPDATE claude.sessions SET is_analyzed = true, analyzed_at = now(), analysis_blocked = $2 WHERE session_id = $1`, [sessionId, reason])
     throw e
   }
   const { output, cost, ms } = result
@@ -361,7 +371,7 @@ async function analyzeSession(sessionId: string, runId: number) {
         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
         [sessionId, runId, f.skill_name, invocationFor(f), FINDING_KINDS.includes(f.kind) ? f.kind : "other", f.title, f.detail, f.suggested_change, eventOrNull(f.evidence_event_id), f.evidence_quote, f.confidence])
     }
-    await client.query(`UPDATE claude.sessions SET is_analyzed = true, analyzed_at = now() WHERE session_id = $1`, [sessionId])
+    await client.query(`UPDATE claude.sessions SET is_analyzed = true, analyzed_at = now(), analysis_blocked = NULL WHERE session_id = $1`, [sessionId])
     await finishCall(client, callId, result, { findings: output.skill_findings.length, workflows: output.workflows.length })
     await client.query(`UPDATE claude.analysis_runs SET sessions_done = sessions_done + 1, cost_usd = cost_usd + $2 WHERE run_id = $1`, [runId, cost])
     await client.query("COMMIT")
@@ -655,7 +665,7 @@ async function main() {
         SELECT s.session_id FROM claude.sessions s
         WHERE s.ended_at < now() - interval '30 minutes'
           AND EXISTS (SELECT 1 FROM claude.messages m WHERE m.session_id = s.session_id AND m.kind = 'prompt' AND NOT m.is_inherited)
-          AND ($1 OR NOT s.is_analyzed OR s.ended_at > s.analyzed_at)
+          AND ($1 OR (s.analysis_blocked IS NULL AND (NOT s.is_analyzed OR s.ended_at > s.analyzed_at)))
         ORDER BY EXISTS (SELECT 1 FROM claude.skill_invocations si WHERE si.session_id = s.session_id AND NOT si.is_inherited) DESC, s.ended_at DESC
         LIMIT $2`, [has("force"), limit])
       console.log(`${todo.length} conversation(s) to analyse`)

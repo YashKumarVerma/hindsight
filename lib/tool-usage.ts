@@ -1,6 +1,6 @@
 import { cacheLife } from "next/cache"
-import { qCached } from "./db"
-import { BUILTIN_OVERLAP, bashSignature, errorSignature } from "./tool-signature"
+import { q, qCached } from "./db"
+import { BUILTIN_OVERLAP, bashSignature, errorSignature, sampleForTool } from "./tool-signature"
 
 export type Example = { session_id: string; event_id: string; at: Date | null; text: string; failed: boolean; title: string }
 export type ToolRow = { name: string; kind: string; server: string | null; calls: number; errors: number; sessions: number; last: Date | null; daily: number[] }
@@ -101,3 +101,51 @@ export async function getToolUsage(): Promise<ToolUsage> {
     tools: toolRows, patterns: patternRows.slice(0, 150), errors: errorRows.slice(0, 40), candidates,
   }
 }
+
+export type PatternCall = { session_id: string; event_id: string; title: string; project: string; at: Date | null; cmd: string; is_error: boolean | null; result: string | null }
+export type ToolProposal = {
+  proposal_id: string; run_id: number | null; name: string; kind: string; summary: string; calls_seen: number; calls_sent: number; status: string; cost_usd: number | null; created_at: Date
+  spec: {
+    why: string; existing_skill: string | null; usage: string; params: { name: string; description: string; required: boolean; example: string }[]
+    covers: { call: number; invocation: string }[]; failure_handling: { failure: string; handling: string }[]; not_covered: string
+    files: { path: string; content: string }[]; sample?: { event_id: string; session_id: string }[]
+  }
+}
+export type PatternDetail = { pattern: string; calls: PatternCall[]; total: number; failed: number; sessions: number; projects: [string, number][]; estimate: { sent: number; chars: number; usd: number } }
+
+// Every Bash call in one pattern (newest first). Cached per pattern; the full scan is the same one the Tools page does.
+export async function getPatternDetail(pattern: string): Promise<PatternDetail> {
+  "use cache"
+  cacheLife("minutes")
+  const rows = await qCached<PatternCall>(`
+    SELECT c.session_id, c.call_event_id::text AS event_id, c.input->>'command' AS cmd, c.is_error, left(c.result_text, 600) AS result, c.called_at AS at,
+           regexp_replace(coalesce(p.cwd, p.dir_name), '^.*/', '') AS project,
+           coalesce(nullif(s.custom_title, ''), s.ai_title, nullif(left(s.last_prompt, 80), ''), left(s.session_id::text, 8)) AS title
+    FROM claude.tool_calls c JOIN claude.sessions s ON s.session_id = c.session_id JOIN claude.projects p ON p.project_id = s.project_id
+    WHERE c.tool_name = 'Bash' AND NOT c.is_inherited ORDER BY c.called_at DESC NULLS LAST`)
+  const calls = rows.filter((r) => r.cmd && bashSignature(r.cmd) === pattern)
+  const projects = new Map<string, number>()
+  for (const c of calls) projects.set(c.project, (projects.get(c.project) ?? 0) + 1)
+  // Mirrors the analyser's prompt: trimmed command and output per sampled call, plus the skills list and instructions.
+  const sample = sampleForTool(calls)
+  const chars = 4000 + sample.reduce((a, c) => a + Math.min(c.cmd.length, 1500) + Math.min(c.result?.length ?? 0, c.is_error ? 500 : 200) + 120, 0)
+  return {
+    pattern, total: calls.length, failed: calls.filter((c) => c.is_error).length, sessions: new Set(calls.map((c) => c.session_id)).size,
+    projects: [...projects].sort((a, b) => b[1] - a[1]),
+    // The page lists the newest 200; failures always included.
+    calls: [...calls.filter((c) => c.is_error), ...calls.filter((c) => !c.is_error)].slice(0, 200).sort((a, b) => (b.at ? +new Date(b.at) : 0) - (a.at ? +new Date(a.at) : 0)),
+    // Input at the usual $0.004 per 1,000 characters, plus about $0.30 for a reply that carries draft files (the first design, glab api, cost $0.48).
+    estimate: { sent: sample.length, chars, usd: (chars / 1000) * 0.004 + 0.3 },
+  }
+}
+
+export const getToolProposals = (pattern: string) =>
+  q<ToolProposal>(`SELECT proposal_id::text, run_id::int, name, kind, summary, calls_seen, calls_sent, status::text, cost_usd::float, created_at, spec
+                   FROM claude.tool_proposals WHERE pattern = $1 ORDER BY created_at DESC`, [pattern])
+
+// The latest design run for this pattern that hasn't produced a proposal: running, or failed in the last half hour.
+export const getToolRun = (pattern: string) =>
+  q<{ run_id: number; status: string; error: string | null }>(`
+    SELECT r.run_id::int, r.status::text, r.error FROM claude.analysis_runs r
+    WHERE r.kind = 'tool' AND r.subject = $1 AND r.started_at > now() - interval '30 minutes'
+      AND NOT EXISTS (SELECT 1 FROM claude.tool_proposals p WHERE p.run_id = r.run_id) ORDER BY r.run_id DESC LIMIT 1`, [pattern])

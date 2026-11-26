@@ -2,7 +2,7 @@
 
 import Link from "next/link"
 import { useMemo, useState } from "react"
-import { ArrowDown, Search, Wrench } from "lucide-react"
+import { ArrowDown, Search, Sparkles, Wrench } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Input } from "@/components/ui/input"
 import type { Example, ToolUsage } from "@/lib/tool-usage"
@@ -112,6 +112,9 @@ export function ToolsView({ data }: { data: ToolUsage }) {
                 <span className="mt-0.5 w-5 shrink-0 text-right text-sm text-muted-foreground tabular-nums">{i + 1}</span>
                 <div className="min-w-0 flex-1">
                   <code className="font-mono text-sm font-medium break-all">{c.sig}</code>
+                  <Link href={`/tools/pattern?p=${encodeURIComponent(c.sig)}`} onClick={(e) => e.stopPropagation()} className="ml-2 inline-flex items-center gap-1 rounded-full border px-2 py-0.5 align-middle text-xs font-medium hover:bg-muted">
+                    <Sparkles className="size-3" />Open and design a tool
+                  </Link>
                   <div className="mt-1 flex flex-wrap gap-1.5 text-xs text-muted-foreground">
                     {c.why.map((w) => <span key={w} className={cn("rounded-full border px-2 py-0.5", w.includes("failed") && "border-destructive/40 text-destructive")}>{w}</span>)}
                   </div>
@@ -174,7 +177,7 @@ export function ToolsView({ data }: { data: ToolUsage }) {
                   <td className="max-w-md px-3 py-2">
                     <Fold examples={p.examples} summary={
                       <summary className="cursor-pointer list-none">
-                        <code className="font-mono break-all">{p.sig}</code>
+                        <Link href={`/tools/pattern?p=${encodeURIComponent(p.sig)}`} onClick={(e) => e.stopPropagation()} className="font-mono break-all hover:underline">{p.sig}</Link>
                         {p.overlap && <Badge variant="secondary" className="ml-2">use {p.overlap}</Badge>}
                       </summary>} />
                   </td>

@@ -96,7 +96,7 @@ export function RunLive({ initial }: { initial: RunDetail }) {
       <section className="space-y-1">
         <div className="flex flex-wrap items-center gap-2">
           <h2 className="text-lg font-semibold">
-            {d.session ? <>Analysing “{d.session.title}”</> : d.run.kind === "synthesis" ? "Synthesising skill proposals" : "Analysing conversations"}
+            {d.session ? <>Analysing “{d.session.title}”</> : d.run.kind === "synthesis" ? "Synthesising skill proposals" : d.run.kind === "tool" ? <>Designing a tool for <code className="font-mono">{d.run.subject}</code></> : "Analysing conversations"}
           </h2>
           <Badge variant={d.run.status === "success" ? "secondary" : d.run.status === "failed" ? "destructive" : "outline"}>
             {running && <Loader2 className="size-3 animate-spin" />}{d.run.status === "running" ? "running" : d.run.status}

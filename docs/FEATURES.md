@@ -65,6 +65,8 @@ Your Claude Code history in Postgres, browsable and searchable, plus a "meta Cla
 | Build-a-tool candidates | Patterns ranked by how many conversations repeat them, weighted up when they fail; git and shell plumbing left out | `/tools#candidates` | 2026-11-26 |
 | Recurring failures | Tool errors grouped by shape, with examples | `/tools#failures` · [demo](http://hindsight.localhost:3100/demo#tool-failures) | 2026-11-26 |
 | Per-tool table | Calls, failures, conversations, 30-day sparkline, MCP server | `/tools#tools` | 2026-11-26 |
+| Pattern page | Every call in one pattern (newest 200, failures always included), filter to failures, each linking to the message | `/tools/pattern?p=…` · [demo](http://hindsight.localhost:3100/demo#tool-pattern) | 2026-11-26 |
+| Design a tool | Claude reads up to 40 calls (all failures first, max 4 per conversation) plus your skill list and returns a script, skill, or skill with a script: interface and params, which calls it replaces, how it handles each failure seen, what it leaves out, and draft files with copy buttons. Live progress while it runs | Pattern page with a proposal · [demo](http://hindsight.localhost:3100/demo#tool-design) | 2026-11-26 |
 
 | Edge case | Handling | How to see it |
 |---|---|---|
@@ -77,6 +79,12 @@ Your Claude Code history in Postgres, browsable and searchable, plus a "meta Cla
 | Errors with paths, ids, numbers | Masked so the same failure groups together; harness refusals (you rejected, auto-mode classifier, settings) named as such | `/tools#failures` |
 | Bash doing built-in work (grep, cat, ls, sed) | Tagged "use Grep/Read/Glob" and kept out of candidates | Badges in Bash patterns |
 | Page weight with hundreds of rows | Examples render only when a row is opened | — |
+| Cost shown before designing | Estimate from the same sample the analyser sends | Pattern page button text |
+| Pattern text is free input | Passed to the analyser as an argument array, never through a shell | — |
+| Designing while a batch analysis runs | Allowed: own table, no lock, doesn't block or get blocked by conversation runs | Start one during Analyse all |
+| Reload during a design run | Run row records the pattern, so the page picks the live progress back up | Reload mid-run |
+| An existing skill already fits | Proposal says "extends <skill>" and writes the files as an addition | First glab api design extends a PR-workflow skill |
+| Secrets in the sampled commands | Prompt forbids copying tokens; credentials read from the env var names the calls use | Draft files |
 
 ## 4. Analysis ("meta Claude")
 
@@ -137,3 +145,4 @@ Lines that sell, with the shot that backs each:
 - "Doesn't waste your plan": Blocked conversations skipped, idle-only queue, cost log.
 - "⌘K for everything": palette with `:` commands.
 - "Find what to automate": Tools page candidates, e.g. `glab api` repeated in 23 conversations.
+- "From 231 hand-written commands to one tool": pattern page with its designed tool and the 11 failures it handles.

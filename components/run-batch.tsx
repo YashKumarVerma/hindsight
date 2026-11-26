@@ -25,7 +25,7 @@ const dur = (ms: number) => {
 const clock = (d: string | Date) => new Date(d).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", second: "2-digit" })
 
 const tookMs = (c: Call, now: number) => (c.finished_at ? t(c.finished_at) - t(c.started_at) : now - t(c.started_at))
-const label = (c: Call) => (c.kind === "synthesis" ? "Synthesis across all analysed conversations" : c.kind === "rebuild" ? "Rebuilding a skill diff" : c.title ?? c.session_id?.slice(0, 8) ?? "—")
+const label = (c: Call) => (c.kind === "synthesis" ? "Synthesis across all analysed conversations" : c.kind === "rebuild" ? "Rebuilding a skill diff" : c.kind === "tool" ? "Designing a tool" : c.title ?? c.session_id?.slice(0, 8) ?? "—")
 
 const SORTERS: Record<SortKey, (c: Call, now: number) => number> = {
   started: (c) => t(c.started_at),

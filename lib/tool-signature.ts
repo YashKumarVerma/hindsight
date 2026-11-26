@@ -142,3 +142,13 @@ export function errorSignature(text: string | null): string {
     .slice(0, 140)
   return code && code !== "1" ? `${masked} (exit ${code})` : masked
 }
+
+// Which calls of a pattern go to Claude when designing a tool: every failure (up to 15), then the newest successes,
+// at most 4 per conversation so one long session doesn't dominate. Shared by the analyser and the page's cost estimate.
+export function sampleForTool<T extends { session_id: string; is_error: boolean | null }>(newestFirst: T[], max = 40): T[] {
+  const perSession = new Map<string, number>()
+  const take = (c: T) => { const n = perSession.get(c.session_id) ?? 0; if (n >= 4) return false; perSession.set(c.session_id, n + 1); return true }
+  const sample = newestFirst.filter((c) => c.is_error).filter(take).slice(0, 15)
+  for (const c of newestFirst) { if (sample.length >= max) break; if (!c.is_error && take(c)) sample.push(c) }
+  return sample
+}

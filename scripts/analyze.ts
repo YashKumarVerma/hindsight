@@ -11,6 +11,7 @@ import { readFileSync, readdirSync, existsSync } from "node:fs"
 import { homedir } from "node:os"
 import path from "node:path"
 import pg from "pg"
+import { bashSignature, sampleForTool } from "../lib/tool-signature.ts"
 
 const MODEL = process.env.ANALYSIS_MODEL ?? "claude-opus-5-5"
 const CLAUDE = process.env.CLAUDE_BIN ?? path.join(homedir(), ".local/bin/claude")
@@ -151,7 +152,7 @@ const cap = (s: string | null | undefined, n: number) => {
 }
 
 // ---------------------------------------------------------------- call log (claude.analysis_calls)
-async function startCall(runId: number, kind: "session" | "synthesis" | "rebuild", sessionId: string | null, promptChars: number) {
+async function startCall(runId: number, kind: "session" | "synthesis" | "rebuild" | "tool", sessionId: string | null, promptChars: number) {
   const [r] = await q<{ call_id: string }>(`
     INSERT INTO claude.analysis_calls (run_id, session_id, kind, model, prompt_chars) VALUES ($1, $2, $3, $4, $5) RETURNING call_id::text`,
     [runId, sessionId, kind, MODEL, promptChars])
@@ -596,6 +597,84 @@ async function rebuildMany(ids: string[], runId: number) {
 }
 
 // ---------------------------------------------------------------- CLI
+// ---------------------------------------------------------------- tool design (Tools page)
+const TOOL_SCHEMA = {
+  type: "object",
+  required: ["name", "kind", "summary", "why", "existing_skill", "usage", "params", "covers", "failure_handling", "not_covered", "files"],
+  properties: {
+    name: { type: "string", description: "kebab-case name for the script or skill." },
+    kind: { type: "string", enum: ["script", "skill", "skill_with_script"] },
+    summary: { type: "string", description: "One sentence: what it does." },
+    why: { type: "string", description: "Two or three sentences: the repeated work and failures it removes, citing counts from the calls." },
+    existing_skill: { type: ["string", "null"], description: "Name of one of the user's skills this belongs in, if extending it beats a new one." },
+    usage: { type: "string", description: "One-line invocation syntax." },
+    params: { type: "array", items: { type: "object", required: ["name", "description", "required", "example"], properties: {
+      name: { type: "string" }, description: { type: "string" }, required: { type: "boolean" }, example: { type: "string" } } } },
+    covers: { type: "array", description: "For up to 8 of the sampled calls: the call id and the equivalent invocation of the new tool.", items: { type: "object", required: ["call", "invocation"], properties: {
+      call: { type: "integer" }, invocation: { type: "string" } } } },
+    failure_handling: { type: "array", items: { type: "object", required: ["failure", "handling"], properties: {
+      failure: { type: "string", description: "A failure seen in the calls, with its count." }, handling: { type: "string" } } } },
+    not_covered: { type: "string", description: "Variations in the calls the tool deliberately leaves out, and why." },
+    files: { type: "array", items: { type: "object", required: ["path", "content"], properties: {
+      path: { type: "string", description: "Relative to ~/.claude/skills/<name>/ for skills, or a bin/ path for scripts." }, content: { type: "string" } } } },
+  },
+}
+
+const TOOL_SYSTEM = `You design small tools for one developer, from the shell commands an AI coding agent (Claude Code) kept writing by hand.
+You get every sampled call of one command pattern: the command, whether it failed, and the start of its output.
+Design ONE tool that replaces the repeated work in a structured way:
+- script: a bash or python3 (stdlib only) script with flags, for mechanical sequences.
+- skill: a Claude Code SKILL.md (frontmatter with name and a description that says when to use it) when the value is in instructions and judgment.
+- skill_with_script: a SKILL.md that tells Claude when and how to call a bundled script. Prefer this when both apply.
+Rules:
+- Parameterise what varies between calls (project paths, ids, hosts, namespaces); keep sensible defaults for values that never vary.
+- Handle every failure mode that appears in the calls (retries, waits, clearer errors, guards). Say how in failure_handling.
+- Never copy secrets or tokens into files. Read credentials from the environment variable names the calls already use.
+- If one of the user's existing skills is the natural home, set existing_skill and write the files as an addition to it.
+- Keep it short and working. No placeholder code.`
+
+async function designTool(pattern: string, runId: number) {
+  const all = await q<{ call_event_id: string; session_id: string; title: string; cmd: string; is_error: boolean | null; result: string | null; at: Date | null }>(`
+    SELECT c.call_event_id::text, c.session_id, coalesce(nullif(s.custom_title, ''), s.ai_title, left(s.last_prompt, 60), '') AS title,
+           c.input->>'command' AS cmd, c.is_error, left(c.result_text, 600) AS result, c.called_at AS at
+    FROM claude.tool_calls c JOIN claude.sessions s USING (session_id)
+    WHERE c.tool_name = 'Bash' AND NOT c.is_inherited ORDER BY c.called_at DESC NULLS LAST`)
+  const calls = all.filter((c) => c.cmd && bashSignature(c.cmd) === pattern)
+  if (!calls.length) throw new Error(`No Bash calls match the pattern "${pattern}".`)
+  const sample = sampleForTool(calls)
+
+  const skills = userSkills().map((k) => `- ${k.name}: ${k.description}`).join("\n")
+  const lines = sample.map((c, i) => [
+    `### call ${i + 1}${c.is_error ? " (FAILED)" : ""} · conversation "${cap(c.title, 60)}"`,
+    "```sh", cap(c.cmd, 1500), "```",
+    c.result ? `output: ${cap(c.result.replace(/\s+/g, " "), c.is_error ? 500 : 200)}` : "",
+  ].filter(Boolean).join("\n"))
+  const failed = calls.filter((c) => c.is_error).length
+  const prompt = [
+    `Pattern: \`${pattern}\``,
+    `${calls.length} calls in ${new Set(calls.map((c) => c.session_id)).size} conversations, ${failed} failed. ${sample.length} sampled below (all failures first).`,
+    `\nThe user's existing skills:\n${skills || "(none)"}`,
+    `\n${lines.join("\n\n")}`,
+  ].join("\n")
+
+  const callId = await startCall(runId, "tool", null, prompt.length)
+  let result: ClaudeResult<Record<string, unknown> & { name: string; kind: string; summary: string }>
+  try {
+    result = await askClaude(TOOL_SYSTEM, prompt, TOOL_SCHEMA, callId)
+  } catch (e) {
+    await failCall(callId, e)
+    throw e
+  }
+  await finishCall(db, callId, result, { proposals: 1 })
+  const o = result.output
+  const [{ proposal_id }] = await q<{ proposal_id: string }>(`
+    INSERT INTO claude.tool_proposals (run_id, pattern, calls_seen, calls_sent, name, kind, summary, spec, cost_usd)
+    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING proposal_id::text`,
+    [runId, pattern, calls.length, sample.length, o.name, o.kind, o.summary, JSON.stringify({ ...o, sample: sample.map((c) => ({ event_id: c.call_event_id, session_id: c.session_id })) }), result.cost])
+  await q(`UPDATE claude.analysis_runs SET cost_usd = cost_usd + $2 WHERE run_id = $1`, [runId, result.cost])
+  return { proposal_id, cost: result.cost, chars: prompt.length }
+}
+
 async function main() {
   const [cmd = "sessions", ...rest] = process.argv.slice(2)
   const flag = (name: string) => { const i = rest.indexOf(`--${name}`); return i >= 0 ? rest[i + 1] : undefined }
@@ -608,6 +687,27 @@ async function main() {
     }
     console.log(`probe cost $${cost.toFixed(4)}`)
     await db.end()
+    return
+  }
+
+  // Tool design: one call, its own table, so it skips the analysis lock like rebuild.
+  if (cmd === "tool") {
+    const pattern = flag("pattern")
+    if (!pattern) throw new Error("tool needs --pattern <bash pattern>")
+    const given = flag("run")
+    const [{ run_id: runId }] = given
+      ? await q<{ run_id: number }>(`UPDATE claude.analysis_runs SET model = $2 WHERE run_id = $1 RETURNING run_id::int`, [given, MODEL])
+      : await q<{ run_id: number }>(`INSERT INTO claude.analysis_runs (kind, model) VALUES ('tool', $1) RETURNING run_id::int`, [MODEL])
+    try {
+      const r = await designTool(pattern, runId)
+      console.log(`tool proposal ${r.proposal_id} for "${pattern}", ${Math.round(r.chars / 1000)}k chars, $${r.cost.toFixed(3)}`)
+      await q(`UPDATE claude.analysis_runs SET status = 'success', finished_at = clock_timestamp() WHERE run_id = $1`, [runId])
+    } catch (e) {
+      await q(`UPDATE claude.analysis_runs SET status = 'failed', finished_at = clock_timestamp(), error = $2 WHERE run_id = $1`, [runId, (e as Error).message.slice(0, 4000)])
+      throw e
+    } finally {
+      await db.end()
+    }
     return
   }
 

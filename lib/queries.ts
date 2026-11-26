@@ -233,7 +233,7 @@ export type Finding = {
 }
 export type AnalysisRun = {
   run_id: number; kind: string; status: string; model: string; started_at: Date; finished_at: Date | null
-  sessions_done: number; sessions_failed: number; sessions_total?: number | null; cost_usd: number; error: string | null
+  sessions_done: number; sessions_failed: number; sessions_total?: number | null; subject?: string | null; cost_usd: number; error: string | null
 }
 
 const proposalSql = (where: string) => `
@@ -409,7 +409,7 @@ export async function getRunDetail(id: string): Promise<RunDetail | null> {
   const [run] = await q<AnalysisRun>(`
     SELECT run_id::int, kind::text,
            CASE WHEN status = 'running' AND started_at < now() - interval '2 hours' THEN 'failed' ELSE status::text END AS status,
-           model, started_at, finished_at, sessions_done, sessions_failed, sessions_total, cost_usd::float, error
+           model, started_at, finished_at, sessions_done, sessions_failed, sessions_total, subject, cost_usd::float, error
     FROM claude.analysis_runs WHERE run_id = $1`, [id])
   if (!run) return null
   const calls = await q<RunDetail["calls"][number]>(`

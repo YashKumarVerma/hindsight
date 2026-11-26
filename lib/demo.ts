@@ -45,6 +45,12 @@ export const DEMO: DemoItem[] = [
     sql: `SELECT '/s/' || c.session_id || '?focus=' || c.call_event_id AS href, c.tool_name AS label, left(regexp_replace(coalesce(c.result_text, ''), '\\s+', ' ', 'g'), 90) AS note
           FROM claude.tool_calls c WHERE c.is_error AND NOT c.is_inherited ORDER BY c.called_at DESC NULLS LAST LIMIT 5` },
 
+  { id: "tool-design", area: "Tools", kind: "feature", title: "Designed tool for a repeated pattern", show: "Interface, calls it replaces, failures it handles, draft files",
+    sql: `SELECT '/tools/pattern?p=' || replace(pattern, ' ', '%20') AS href, name || ' · ' || kind AS label, 'for ' || pattern || ', from ' || calls_seen || ' calls' AS note
+          FROM claude.tool_proposals ORDER BY created_at DESC LIMIT 3` },
+  { id: "tool-pattern", area: "Tools", kind: "feature", title: "One pattern, every call", show: "All calls of a pattern with failures, before designing",
+    href: "/tools/pattern?p=go%20test" },
+
   // Analysis
   { id: "analysis-box", area: "Analysis", kind: "feature", title: "Analysis on a conversation", show: "Summary and findings box at the top",
     sql: `SELECT '/s/' || s.session_id AS href, ${T} AS label, count(f.*) || ' findings' AS note

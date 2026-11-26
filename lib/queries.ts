@@ -2,17 +2,6 @@ import { cacheLife } from "next/cache"
 import { q, qCached } from "./db"
 import { readSkill, type SkillOnDisk } from "./skills"
 
-export type SessionListItem = { id: string; title: string; project: string; ended_at: Date | null }
-
-export const listSessions = () =>
-  q<SessionListItem>(`
-    SELECT s.session_id AS id,
-           coalesce(nullif(s.custom_title, ''), s.ai_title, nullif(left(s.last_prompt, 80), ''), 'Untitled session') AS title,
-           regexp_replace(coalesce(p.cwd, p.dir_name), '^.*/', '') AS project,
-           s.ended_at
-    FROM claude.sessions s JOIN claude.projects p USING (project_id)
-    ORDER BY s.ended_at DESC NULLS LAST`)
-
 export type SessionDetail = {
   id: string; title: string; cwd: string | null; git_branch: string | null; started_at: Date | null; ended_at: Date | null
   cost_usd: number | null; human_messages: number; tool_calls: number; subagents: number; output_tokens: number | null

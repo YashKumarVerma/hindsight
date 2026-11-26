@@ -3,7 +3,7 @@
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useCallback, useEffect, useState } from "react"
-import { Check, ChevronRight, Copy, FileCode, Loader2, Sparkles } from "lucide-react"
+import { ArrowUpRight, Check, ChevronRight, Copy, FileCode, Loader2, Sparkles } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import type { PatternDetail, ToolProposal } from "@/lib/tool-usage"
@@ -110,14 +110,111 @@ function ProposalCard({ p }: { p: ToolProposal }) {
   )
 }
 
+type Call = PatternDetail["calls"][number]
+const ts = (c: Call) => (c.at ? new Date(c.at).getTime() : 0)
+
+// Every call as a tick on one time axis; failures in red. Shows rhythm (bursts, retries) without reading a single command.
+function Timeline({ calls }: { calls: Call[] }) {
+  const times = calls.map(ts).filter(Boolean)
+  if (times.length < 2) return null
+  const lo = Math.min(...times), hi = Math.max(...times), span = Math.max(1, hi - lo)
+  const day = (t: number) => new Date(t).toLocaleDateString("en-IN", { day: "numeric", month: "short" })
+  return (
+    <div className="space-y-1">
+      <div className="relative h-7 rounded-md bg-muted/50">
+        {calls.filter((c) => c.at).sort((a, b) => Number(a.is_error) - Number(b.is_error)).map((c) => (
+          <Link key={c.event_id} href={`/s/${c.session_id}?focus=${c.event_id}`} title={`${c.title} · ${when(c.at)}${c.is_error ? " · failed" : ""}`}
+            className={cn("absolute top-1.5 bottom-1.5 w-[3px] -translate-x-1/2 rounded-full transition-transform hover:scale-y-125", c.is_error ? "z-10 bg-destructive" : "bg-[var(--viz-3)] opacity-60 hover:opacity-100")}
+            style={{ left: `${1 + ((ts(c) - lo) / span) * 98}%` }} />
+        ))}
+      </div>
+      <div className="flex justify-between text-[11px] text-muted-foreground tabular-nums"><span>{day(lo)}</span><span>{day(hi)}</span></div>
+    </div>
+  )
+}
+
+function CallRow({ c }: { c: Call }) {
+  return (
+    <details className="group/call">
+      <summary className="flex cursor-pointer list-none items-center gap-2.5 py-1.5 pr-2 pl-9 hover:bg-muted/40">
+        <span className={cn("size-1.5 shrink-0 rounded-full", c.is_error ? "bg-destructive" : "bg-[var(--viz-3)]")} />
+        <code className="min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground group-open/call:text-foreground">{c.cmd.replace(/\s+/g, " ")}</code>
+        <span className="shrink-0 text-[11px] text-muted-foreground tabular-nums">{when(c.at)}</span>
+      </summary>
+      <div className="space-y-2 pr-3 pb-3 pl-13">
+        <pre className="max-h-72 overflow-auto rounded-md bg-muted/50 p-2.5 font-mono text-xs leading-5 whitespace-pre-wrap break-all">{c.cmd}</pre>
+        {c.is_error && c.result && <pre className="max-h-40 overflow-auto rounded-md border border-destructive/30 bg-destructive/5 p-2.5 font-mono text-xs whitespace-pre-wrap break-all text-destructive">{c.result}</pre>}
+        <Link href={`/s/${c.session_id}?focus=${c.event_id}`} className="inline-flex items-center gap-1 text-xs font-medium hover:underline"><ArrowUpRight className="size-3" />Open in conversation</Link>
+      </div>
+    </details>
+  )
+}
+
+// Calls grouped by conversation, every group closed: a list of ~20 one-line rows instead of 200 commands.
+function CallsPanel({ d }: { d: PatternDetail }) {
+  const [onlyFailed, setOnlyFailed] = useState(false)
+  const [allGroups, setAllGroups] = useState(false)
+  const calls = onlyFailed ? d.calls.filter((c) => c.is_error) : d.calls
+  const groups = [...calls.reduce((m, c) => m.set(c.session_id, [...(m.get(c.session_id) ?? []), c]), new Map<string, Call[]>()).values()]
+    .sort((a, b) => Number(b.some((c) => c.is_error)) - Number(a.some((c) => c.is_error)) || ts(b[0]) - ts(a[0]))
+  const seg = (on: boolean) => cn("rounded-md px-2.5 py-1 text-xs font-medium transition-colors", on ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground")
+  return (
+    <section className="space-y-4 rounded-xl border bg-card p-4">
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="min-w-0 flex-1">
+          <h3 className="text-sm font-medium">Calls</h3>
+          <p className="text-xs text-muted-foreground">
+            {d.total} in {d.sessions} conversations{d.total > d.calls.length ? `, newest ${d.calls.length} shown` : ""}. Grouped by conversation; open one to see its commands.
+          </p>
+        </div>
+        {d.failed > 0 && (
+          <div className="flex rounded-lg bg-muted p-0.5">
+            <button className={seg(!onlyFailed)} onClick={() => setOnlyFailed(false)}>All {d.calls.length}</button>
+            <button className={seg(onlyFailed)} onClick={() => setOnlyFailed(true)}>Failed {d.failed}</button>
+          </div>
+        )}
+      </div>
+      <Timeline calls={calls} />
+      <ul className="divide-y overflow-hidden rounded-lg border">
+        {groups.slice(0, allGroups ? undefined : 8).map((g) => {
+          const failed = g.filter((c) => c.is_error).length
+          return (
+            <li key={g[0].session_id}>
+              <details className="group">
+                <summary className="flex cursor-pointer list-none items-center gap-3 px-3 py-2.5 hover:bg-muted/40">
+                  <ChevronRight className="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-90" />
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-sm font-medium">{g[0].title}</div>
+                    <div className="text-xs text-muted-foreground">{g[0].project} · {when(g[0].at)}</div>
+                  </div>
+                  <div className="hidden max-w-40 flex-wrap justify-end gap-0.5 sm:flex" aria-hidden>
+                    {g.slice(0, 24).map((c) => <span key={c.event_id} className={cn("size-1.5 rounded-full", c.is_error ? "bg-destructive" : "bg-[var(--viz-3)] opacity-50")} />)}
+                  </div>
+                  <span className="w-20 shrink-0 text-right text-xs tabular-nums">
+                    {g.length} call{g.length > 1 ? "s" : ""}{failed ? <span className="block text-destructive">{failed} failed</span> : null}
+                  </span>
+                </summary>
+                <div className="border-t bg-muted/10 py-1">{g.map((c) => <CallRow key={c.event_id} c={c} />)}</div>
+              </details>
+            </li>
+          )
+        })}
+      </ul>
+      {!allGroups && groups.length > 8 && (
+        <button onClick={() => setAllGroups(true)} className="w-full rounded-lg border border-dashed py-2 text-xs font-medium text-muted-foreground hover:bg-muted/40 hover:text-foreground">
+          Show {groups.length - 8} more conversations
+        </button>
+      )}
+    </section>
+  )
+}
+
 export function PatternView({ d, proposals, run }: { d: PatternDetail; proposals: ToolProposal[]; run: Run | null }) {
   const router = useRouter()
   const [runId, setRunId] = useState<number | null>(run?.status === "running" ? run.run_id : null)
   const [live, setLive] = useState<Live | null>(null)
   const [error, setError] = useState<string | null>(run?.status === "failed" ? run.error : null)
   const [starting, setStarting] = useState(false)
-  const [onlyFailed, setOnlyFailed] = useState(false)
-  const [allCalls, setAllCalls] = useState(false)
   const [now, setNow] = useState(() => Date.now())
 
   const poll = useCallback(async (id: number) => {
@@ -151,7 +248,6 @@ export function PatternView({ d, proposals, run }: { d: PatternDetail; proposals
     else setError(body.error ?? "Could not start the design run.")
   }
 
-  const shown = onlyFailed ? d.calls.filter((c) => c.is_error) : d.calls
   const elapsed = live ? Math.max(0, Math.round((now - new Date(live.started_at).getTime()) / 1000)) : 0
 
   return (
@@ -196,30 +292,7 @@ export function PatternView({ d, proposals, run }: { d: PatternDetail; proposals
         </section>
       )}
 
-      <section className="space-y-2">
-        <div className="flex items-center gap-3">
-          <h3 className="flex-1 text-sm font-medium">Calls <span className="text-muted-foreground">{shown.length}{d.total > d.calls.length ? ` of ${d.total}` : ""}</span></h3>
-          {d.failed > 0 && <label className="flex items-center gap-2 text-sm text-muted-foreground"><input type="checkbox" checked={onlyFailed} onChange={(e) => setOnlyFailed(e.target.checked)} />Only failures</label>}
-        </div>
-        <ul className="divide-y rounded-xl border bg-card">
-          {(allCalls ? shown : shown.slice(0, 15)).map((c) => (
-            <li key={c.event_id} className="px-4 py-2.5">
-              <Link href={`/s/${c.session_id}?focus=${c.event_id}`} className="group block space-y-1">
-                <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                  <span className="min-w-0 truncate group-hover:underline">{c.title}</span>
-                  <span className="shrink-0">· {c.project} · {when(c.at)}</span>
-                  {c.is_error && <Badge variant="destructive" className="h-4 px-1 text-[10px]">failed</Badge>}
-                </div>
-                <code className="line-clamp-3 font-mono text-xs break-all">{c.cmd}</code>
-                {c.is_error && c.result && <div className="line-clamp-2 font-mono text-xs text-destructive">{c.result}</div>}
-              </Link>
-            </li>
-          ))}
-        </ul>
-        {!allCalls && shown.length > 15 && (
-          <Button variant="outline" size="sm" className="w-full" onClick={() => setAllCalls(true)}>Show all {shown.length} calls</Button>
-        )}
-      </section>
+      <CallsPanel d={d} />
     </div>
   )
 }

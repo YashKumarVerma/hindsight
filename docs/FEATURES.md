@@ -65,7 +65,7 @@ Your Claude Code history in Postgres, browsable and searchable, plus a "meta Cla
 | Build-a-tool candidates | Ranked table of patterns by how many conversations repeat them, weighted up when they fail; git and shell plumbing left out. Each row has **Design tool**, or **View N designs** once proposals exist | `/tools#candidates` | 2026-11-26 |
 | Recurring failures | Tool errors grouped by shape, with examples | `/tools#failures` · [demo](http://hindsight.localhost:3100/demo#tool-failures) | 2026-11-26 |
 | Per-tool table | Calls, failures, conversations, 30-day sparkline, MCP server | `/tools#tools` | 2026-11-26 |
-| Pattern page | Every call in one pattern (newest 200, failures always included), filter to failures, each linking to the message | `/tools/pattern?p=…` · [demo](http://hindsight.localhost:3100/demo#tool-pattern) | 2026-11-26 |
+| Pattern page | Every call in one pattern (newest 200, failures always included): All/Failed switch, a timeline of ticks (failures red), calls grouped by conversation and closed by default, each command expanding to full text, error and a link to the message | `/tools/pattern?p=…` · [demo](http://hindsight.localhost:3100/demo#tool-pattern) | 2026-11-26 |
 | Design a tool | Claude reads up to 40 calls (all failures first, max 4 per conversation) plus your skill list and returns a script, skill, or skill with a script: interface and params, which calls it replaces, how it handles each failure seen, what it leaves out, and draft files with copy buttons. Live progress while it runs | Pattern page with a proposal · [demo](http://hindsight.localhost:3100/demo#tool-design) | 2026-11-26 |
 
 | Edge case | Handling | How to see it |

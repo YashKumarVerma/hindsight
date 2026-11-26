@@ -1,4 +1,4 @@
-import { Activity, FilePen, History, LayoutDashboard, MessagesSquare, Moon, PanelLeft, RefreshCw, Sparkles, Sun, SunMoon } from "lucide-react"
+import { Activity, FilePen, History, LayoutDashboard, MessagesSquare, Moon, PanelLeft, Presentation, RefreshCw, Sparkles, Sun, SunMoon } from "lucide-react"
 import { setTheme } from "@/components/theme-toggle"
 
 export type CommandCtx = { go: (href: string) => void; pathname: string; toggleSidebar: () => void; fail: (msg: string) => void }
@@ -48,6 +48,7 @@ export const COMMANDS: PaletteCommand[] = [
   { name: "apply", hint: "Go to Insights › Apply changes", icon: FilePen, run: ({ go }) => go("/insights?tab=apply") },
   { name: "runs", aliases: ["analysis", "limits"], hint: "Go to Analysis runs and plan usage", icon: Activity, run: ({ go }) => go("/analysis") },
   { name: "history", aliases: ["syncs"], hint: "Go to Sync history", icon: History, run: ({ go }) => go("/runs") },
+  { name: "demo", aliases: ["features", "showcase"], hint: "Live examples of every feature and edge case", icon: Presentation, run: ({ go }) => go("/demo") },
 ]
 
 export function matchCommands(query: string, ctx: CommandCtx) {

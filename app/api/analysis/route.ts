@@ -2,8 +2,8 @@ import { spawn } from "node:child_process"
 import path from "node:path"
 import { isUuid, q } from "@/lib/db"
 import { getFiveHourReset } from "@/lib/queries"
+import { getSettings } from "@/lib/settings"
 
-const MODEL = process.env.ANALYSIS_MODEL ?? "claude-opus-5-5"
 
 // Runs the analyser in the background.
 //   { action: "session", session_id } -> one conversation; returns run_id so the UI can open the run page
@@ -12,6 +12,7 @@ export async function POST(req: Request) {
   const { action, session_id, pattern, run_id, when, until_reset } = (await req.json().catch(() => ({}))) as {
     action?: string; session_id?: string; pattern?: string; run_id?: number; when?: string; until_reset?: boolean
   }
+  const MODEL = process.env.ANALYSIS_MODEL ?? (await getSettings()).model
   if (!["session", "sessions", "synthesize", "all", "tool", "stop"].includes(action ?? "")) {
     return Response.json({ error: "action must be 'session', 'sessions', 'synthesize', 'all', 'tool' or 'stop'." }, { status: 400 })
   }

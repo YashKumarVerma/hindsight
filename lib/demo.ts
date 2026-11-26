@@ -51,6 +51,8 @@ export const DEMO: DemoItem[] = [
   { id: "tool-pattern", area: "Tools", kind: "feature", title: "One pattern, every call", show: "All calls of a pattern with failures, before designing",
     href: "/tools/pattern?p=go%20test" },
 
+  { id: "settings", area: "Analysis", kind: "feature", title: "Settings", show: "Usage limits, model, sync schedule", href: "/settings" },
+
   // Analysis
   { id: "analysis-box", area: "Analysis", kind: "feature", title: "Analysis on a conversation", show: "Summary and findings box at the top",
     sql: `SELECT '/s/' || s.session_id AS href, ${T} AS label, count(f.*) || ' findings' AS note

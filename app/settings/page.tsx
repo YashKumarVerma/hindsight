@@ -1,0 +1,23 @@
+import { SettingsView } from "@/components/settings-view"
+import { SidebarTrigger } from "@/components/ui/sidebar"
+import { q } from "@/lib/db"
+import { getSettings, nightlyStatus } from "@/lib/settings"
+
+export default async function SettingsPage() {
+  const [settings, nightly, [usage]] = await Promise.all([
+    getSettings(),
+    nightlyStatus(),
+    q<{ five: number | null; five_resets: Date | null; seven: number | null; seven_resets: Date | null; at: Date }>(`
+      SELECT five_hour_utilization::float AS five, five_hour_resets_at AS five_resets, seven_day_utilization::float AS seven, seven_day_resets_at AS seven_resets, captured_at AS at
+      FROM claude.rate_limit_snapshots ORDER BY captured_at DESC LIMIT 1`),
+  ])
+  return (
+    <div className="flex min-h-svh flex-col">
+      <header className="flex items-center gap-2 border-b px-4 py-2.5">
+        <SidebarTrigger />
+        <h1 className="text-sm font-medium">Settings</h1>
+      </header>
+      <SettingsView initial={settings} nightly={nightly} usage={usage ? JSON.parse(JSON.stringify(usage)) : null} />
+    </div>
+  )
+}

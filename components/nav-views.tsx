@@ -2,7 +2,7 @@
 
 import Link from "next/link"
 import { usePathname } from "next/navigation"
-import { Activity, History, LayoutDashboard, MessagesSquare, Sparkles, Wrench } from "lucide-react"
+import { Activity, History, LayoutDashboard, MessagesSquare, Settings, Sparkles, Wrench } from "lucide-react"
 import { SidebarGroup, SidebarGroupContent, SidebarGroupLabel, SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "@/components/ui/sidebar"
 
 const VIEWS = [
@@ -12,6 +12,7 @@ const VIEWS = [
   { href: "/tools", label: "Tools", icon: Wrench, active: (p: string) => p.startsWith("/tools") },
   { href: "/analysis", label: "Analysis runs", icon: Activity, active: (p: string) => p.startsWith("/analysis") },
   { href: "/runs", label: "Sync history", icon: History, active: (p: string) => p.startsWith("/runs") },
+  { href: "/settings", label: "Settings", icon: Settings, active: (p: string) => p.startsWith("/settings") },
 ]
 
 export function NavViews() {

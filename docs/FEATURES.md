@@ -97,6 +97,7 @@ Your Claude Code history in Postgres, browsable and searchable, plus a "meta Cla
 | Cost and usage log | Tokens, cost, duration, prompt size per call; daily spend; estimate for what's left | `/analysis` · [demo](http://hindsight.localhost:3100/demo#costs) | 2026-11-25 |
 | Plan usage | Five-hour and weekly utilisation read from every call, with a forecast of when a window runs out | `/analysis` limits card · [demo](http://hindsight.localhost:3100/demo#costs) | 2026-11-25 |
 | Stop now / stop before the limit resets | A running batch or synthesis can be stopped now, or scheduled to stop just before the 5-hour window resets, so analysis uses only what is left of the current window. Insights can start a batch that way | Running run page, top bar · Insights checkbox | 2026-11-26 |
+| Settings page | Usage limits for batches (5-hour and weekly, as a share, with current usage shown), stop-before-reset default, analysis model and parallelism, auto-sync interval, nightly sync time applied to launchd | `/settings` · [demo](http://hindsight.localhost:3100/demo#settings) | 2026-11-26 |
 
 | Edge case | Handling | How to see it |
 |---|---|---|
@@ -113,6 +114,10 @@ Your Claude Code history in Postgres, browsable and searchable, plus a "meta Cla
 | Calls still running at the stop time | Nothing new starts in the last 2 minutes; `claude -p` children are killed 30 s before; cut conversations stay pending, not failed | Stop a live run: it ends "stopped" within seconds |
 | Synthesis chained after a stopped batch | Batch exits 3, so `sessions && synthesize` skips it; a synthesis that does start inherits the batch's deadline | — |
 | Window about to reset when starting | Refused if the reset is under 5 minutes away | — |
+| Usage limit reached mid-batch | No new conversations; running ones finish; run ends "stopped" with the window and limit in the reason | Set the 5-hour limit below current usage, start a batch |
+| Old usage reading | Trusted until its window resets (usage only rises within a window), ignored after | — |
+| Re-running install-nightly.sh | Keeps the time and on/off saved in Settings | — |
+| Invalid settings saved | Each field falls back to its default; concurrency clamps to 1–4 | — |
 
 ## 5. Insights, diffs and Apply
 

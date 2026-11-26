@@ -15,6 +15,7 @@ import { cn } from "@/lib/utils"
 
 type Props = {
   reset?: { resets_at: Date | string; utilization: number } | null
+  stopBeforeReset?: boolean
   proposals: Proposal[]
   findings: Finding[]
   runs: AnalysisRun[]
@@ -148,9 +149,9 @@ export function FindingCard({ f, onChange }: { f: Finding; onChange: () => void 
   )
 }
 
-export function InsightsView({ proposals, findings, runs, stats, initialTab, reset }: Props) {
-  // Off by default: on, the batch uses only what's left of the current 5-hour window.
-  const [untilReset, setUntilReset] = useState(false)
+export function InsightsView({ proposals, findings, runs, stats, initialTab, reset, stopBeforeReset = false }: Props) {
+  // Starts from Settings; on, the batch uses only what's left of the current 5-hour window.
+  const [untilReset, setUntilReset] = useState(stopBeforeReset)
   const router = useRouter()
   const [tab, setTab] = useState<Tab>((["updates", "new", "findings", "apply"] as const).find((t) => t === initialTab) ?? "updates")
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("open")

@@ -12,8 +12,11 @@ import { homedir } from "node:os"
 import path from "node:path"
 import pg from "pg"
 import { bashSignature, sampleForTool } from "../lib/tool-signature.ts"
+import { normalise, usageStopReason, type Settings } from "../lib/settings-schema.ts"
 
-const MODEL = process.env.ANALYSIS_MODEL ?? "claude-opus-5-5"
+// Set from Settings in main(); ANALYSIS_MODEL still wins for one-off runs.
+let MODEL = process.env.ANALYSIS_MODEL ?? "claude-opus-5-5"
+let SETTINGS: Settings = normalise(null)
 const CLAUDE = process.env.CLAUDE_BIN ?? path.join(homedir(), ".local/bin/claude")
 const MAX_TRANSCRIPT_CHARS = 250_000
 const LOCK_KEY = 74_210_031 // pg advisory lock: one analyser at a time
@@ -56,15 +59,25 @@ type Progress = { answer: number; thinking: number }
 // claude -p processes in flight, so a stop can kill them instead of letting them spill into the next usage window.
 const LIVE = new Set<ReturnType<typeof spawn>>()
 let stopReason: string | null = null
+// Usage limit from Settings reached: start nothing new, but let running calls finish (they're mostly paid for).
+let softStopReason: string | null = null
 const STOP_NEW_MS = 120_000 // start nothing that would likely still be running at the stop time
 const KILL_EARLY_MS = 30_000
 
 // Polls the run's stop_at (set from the UI, or by --stop-at). Two stages: no new work, then kill what's running.
-function watchStop(runId: number) {
+function watchStop(runId: number, usageLimits = true) {
   let stopAt: number | null = null
   const check = async () => {
     const [r] = await q<{ stop_at: Date | null; stop_reason: string | null }>(`SELECT stop_at, stop_reason FROM claude.analysis_runs WHERE run_id = $1`, [runId]).catch(() => [])
     stopAt = r?.stop_at ? new Date(r.stop_at).getTime() : null
+    // Every call refreshes the usage reading, so this tracks the window as the batch spends it. A reading counts until its window resets.
+    if (usageLimits && !softStopReason) {
+      const [u] = await q<{ five: number | null; seven: number | null }>(`
+        SELECT CASE WHEN five_hour_resets_at > now() THEN five_hour_utilization::float END AS five,
+               CASE WHEN seven_day_resets_at > now() THEN seven_day_utilization::float END AS seven
+        FROM claude.rate_limit_snapshots ORDER BY captured_at DESC LIMIT 1`).catch(() => [])
+      softStopReason = u ? usageStopReason(SETTINGS, u.five, u.seven) : null
+    }
     if (stopAt && Date.now() >= stopAt - KILL_EARLY_MS && !stopReason) {
       stopReason = r?.stop_reason ?? "Stopped."
       for (const child of LIVE) child.kill("SIGTERM")
@@ -73,7 +86,7 @@ function watchStop(runId: number) {
   const timer = setInterval(check, 3000)
   return {
     ready: check(),
-    noNewWork: () => !!stopReason || (stopAt != null && Date.now() + STOP_NEW_MS >= stopAt),
+    noNewWork: () => !!stopReason || !!softStopReason || (stopAt != null && Date.now() + STOP_NEW_MS >= stopAt),
     stop: () => clearInterval(timer),
   }
 }
@@ -704,12 +717,16 @@ async function designTool(pattern: string, runId: number) {
 }
 
 async function markStopped(runId: number) {
-  await q(`UPDATE claude.analysis_runs SET status = 'stopped', finished_at = clock_timestamp(), stop_reason = coalesce($2, stop_reason, 'Stopped.') WHERE run_id = $1`, [runId, stopReason])
-  console.log(`stopped: ${stopReason ?? "before the stop time"}`)
+  const reason = stopReason ?? softStopReason
+  await q(`UPDATE claude.analysis_runs SET status = 'stopped', finished_at = clock_timestamp(), stop_reason = coalesce($2, stop_reason, 'Stopped.') WHERE run_id = $1`, [runId, reason])
+  console.log(`stopped: ${reason ?? "before the stop time"}`)
 }
 
 async function main() {
   const [cmd = "sessions", ...rest] = process.argv.slice(2)
+  const [saved] = await q<{ value: unknown }>(`SELECT value FROM claude.settings WHERE key = 'app'`).catch(() => [])
+  SETTINGS = normalise(saved?.value)
+  if (!process.env.ANALYSIS_MODEL) MODEL = SETTINGS.model
   const flag = (name: string) => { const i = rest.indexOf(`--${name}`); return i >= 0 ? rest[i + 1] : undefined }
   const has = (name: string) => rest.includes(`--${name}`)
 
@@ -796,7 +813,8 @@ async function main() {
              FROM (SELECT stop_at, stop_reason FROM claude.analysis_runs WHERE kind = 'session' AND stop_at > now() AND finished_at > now() - interval '2 minutes'
                    ORDER BY run_id DESC LIMIT 1) p WHERE r.run_id = $1`, [runId])
   }
-  const watch = watchStop(runId)
+  // Usage limits guard batches; a single conversation you asked for runs regardless.
+  const watch = watchStop(runId, !flag("session"))
   await watch.ready
   let stopped = false
   try {
@@ -810,7 +828,7 @@ async function main() {
     } else {
       const only = flag("session")
       const limit = Number(flag("limit") ?? 1000)
-      const concurrency = Number(flag("concurrency") ?? 2)
+      const concurrency = Number(flag("concurrency") ?? SETTINGS.concurrency)
       // Idle for 30 min = finished. Conversations with skills go first; re-analyse when new messages arrived.
       const todo = only ? [{ session_id: only }] : await q<{ session_id: string }>(`
         SELECT s.session_id FROM claude.sessions s

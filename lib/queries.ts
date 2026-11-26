@@ -304,10 +304,10 @@ export type AnalysisCall = {
   call_id: string; run_id: number; session_id: string | null; title: string | null; kind: string; status: string
   started_at: Date; prompt_chars: number | null; input_total: number | null; cache_read: number | null; output_tokens: number | null
   thinking_tokens: number | null; cost_usd: number | null; duration_ms: number | null; findings: number | null; workflows: number | null
-  proposals: number | null; error: string | null
+  proposals: number | null; error: string | null; subject?: string | null
 }
 export type AnalysisRunRow = {
-  run_id: number; kind: string; status: string; model: string; started_at: Date; finished_at: Date | null; seconds: number | null
+  run_id: number; kind: string; status: string; model: string; started_at: Date; finished_at: Date | null; seconds: number | null; subject: string | null
   ok: number; failed: number; input_total: number | null; output_tokens: number | null; cost_usd: number; error: string | null
 }
 
@@ -346,13 +346,14 @@ export async function getAnalysisDashboard() {
            count(c.call_id) FILTER (WHERE c.status = 'success')::int AS ok,
            count(c.call_id) FILTER (WHERE c.status = 'failed')::int AS failed,
            sum(${INPUT_TOTAL})::float AS input_total, sum(c.output_tokens)::float AS output_tokens,
-           r.cost_usd::float, r.error
+           r.cost_usd::float, r.error, r.subject
     FROM claude.analysis_runs r LEFT JOIN claude.analysis_calls c USING (run_id)
     GROUP BY r.run_id ORDER BY r.run_id DESC LIMIT 100`)
   const callSelect = `
     SELECT c.call_id::text, c.run_id::int, c.session_id, coalesce(nullif(s.custom_title, ''), s.ai_title) AS title, c.kind::text, c.status::text,
            c.started_at, c.prompt_chars, ${INPUT_TOTAL}::float AS input_total, c.cache_read_input_tokens::float AS cache_read,
-           c.output_tokens::float, c.thinking_tokens::float, c.cost_usd::float, c.duration_ms, c.findings, c.workflows, c.proposals, c.error
+           c.output_tokens::float, c.thinking_tokens::float, c.cost_usd::float, c.duration_ms, c.findings, c.workflows, c.proposals, c.error,
+           (SELECT r.subject FROM claude.analysis_runs r WHERE r.run_id = c.run_id) AS subject
     FROM claude.analysis_calls c LEFT JOIN claude.sessions s USING (session_id)`
   const calls = await q<AnalysisCall>(`${callSelect} WHERE c.run_id IN (SELECT run_id FROM claude.analysis_runs ORDER BY run_id DESC LIMIT 100) ORDER BY c.call_id`)
   const priciest = await q<AnalysisCall>(`${callSelect} WHERE c.cost_usd IS NOT NULL ORDER BY c.cost_usd DESC LIMIT 5`)

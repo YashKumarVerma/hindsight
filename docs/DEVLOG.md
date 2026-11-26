@@ -12,6 +12,7 @@ A running gist of what we built, what we decided and why, and what's still open.
 
 ## 2026-11-26
 
+- **Analysis runs labelled by kind.** Tool designs and diff rebuilds were listed as "Conversations". Runs now read Conversations, Synthesis, Diff rebuild or Tool design (with its pattern and a link to the designed tool); calls and "Most expensive calls" say what each was about.
 - **Pattern page calls panel.** All/Failed switch, a timeline strip with one tick per call (failures red, each a link to its message), and calls grouped by conversation, closed by default: one line per conversation with a dot per call and the failed count, failing conversations first. Opening one shows one-line commands that expand to the full command, its error and an "Open in conversation" link. 8 conversations shown, the rest behind a button.
 - **Tools page decluttered.** "Build a tool" is now a ranked table (pattern, conversations, calls, failure bar, projects) with a primary **Design tool** button per row, or **View N designs** once proposals exist; examples moved to the pattern page. Failures show 10, Bash patterns 25, tools 15, each with "Show all".
 - **Pattern page decluttered.** Tool proposals start collapsed to one row (name, kind, "extends", failures handled, files, cost, one-line summary) and expand on click; the call list shows 15 with "Show all".

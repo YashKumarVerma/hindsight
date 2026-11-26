@@ -29,6 +29,22 @@ function Tile({ label, value, sub }: { label: string; value: string; sub?: strin
   )
 }
 
+// What each run and call is about, by kind; tool designs name their Bash pattern and link to it.
+const RUN_LABEL: Record<string, string> = { session: "Conversations", synthesis: "Synthesis", rebuild: "Diff rebuild", tool: "Tool design" }
+const runUnit = (r: AnalysisRunRow) =>
+  r.kind === "session" ? { value: `${r.ok}${r.failed ? ` + ${r.failed} failed` : ""}`, unit: "conversations" }
+  : r.kind === "rebuild" ? { value: String(r.ok), unit: r.ok === 1 ? "diff" : "diffs" }
+  : r.kind === "tool" ? { value: r.ok ? "1" : "—", unit: "design" }
+  : { value: "—", unit: "proposals below" }
+const patternHref = (p: string) => `/tools/pattern?p=${encodeURIComponent(p)}`
+
+function CallSubject({ c }: { c: AnalysisCall }) {
+  if (c.kind === "synthesis") return <span className="text-muted-foreground">Synthesis across all analysed conversations</span>
+  if (c.kind === "rebuild") return <span className="text-muted-foreground">Rebuilding a skill diff (run #{c.run_id})</span>
+  if (c.kind === "tool") return <span className="text-muted-foreground">Tool design for {c.subject ? <Link href={patternHref(c.subject)} className="font-mono text-foreground hover:underline">{c.subject}</Link> : "a Bash pattern"}</span>
+  return c.session_id ? <Link href={`/s/${c.session_id}`} className="line-clamp-1 hover:underline">{c.title ?? c.session_id.slice(0, 8)}</Link> : <>—</>
+}
+
 export function CallsTable({ calls }: { calls: AnalysisCall[] }) {
   return (
     <div className="overflow-x-auto">
@@ -44,11 +60,7 @@ export function CallsTable({ calls }: { calls: AnalysisCall[] }) {
           {calls.map((c) => (
             <tr key={c.call_id} className="border-t align-top">
               <td className="max-w-80 px-3 py-1.5">
-                {c.kind === "synthesis" ? (
-                  <span className="text-muted-foreground">Synthesis across all analysed conversations</span>
-                ) : c.session_id ? (
-                  <Link href={`/s/${c.session_id}`} className="line-clamp-1 hover:underline">{c.title ?? c.session_id.slice(0, 8)}</Link>
-                ) : "—"}
+                <CallSubject c={c} />
                 {c.error && <div className="mt-0.5 line-clamp-2 text-xs text-destructive">{c.error}</div>}
               </td>
               <td className="px-3 py-1.5"><Badge variant={statusVariant(c.status)}>{c.status}</Badge></td>
@@ -62,7 +74,7 @@ export function CallsTable({ calls }: { calls: AnalysisCall[] }) {
               <td className="px-3 py-1.5 text-right">{usd(c.cost_usd, 3)}</td>
               <td className="px-3 py-1.5 text-right">{secs(c.duration_ms == null ? null : c.duration_ms / 1000)}</td>
               <td className="px-3 py-1.5 whitespace-nowrap text-muted-foreground">
-                {c.kind === "synthesis" ? `${c.proposals ?? 0} proposals` : c.status === "success" ? `${c.findings ?? 0} findings · ${c.workflows ?? 0} workflows` : ""}
+                {c.status !== "success" ? "" : c.kind === "synthesis" ? `${c.proposals ?? 0} proposals` : c.kind === "tool" ? "1 tool proposal" : c.kind === "rebuild" ? "diff rebuilt" : `${c.findings ?? 0} findings · ${c.workflows ?? 0} workflows`}
               </td>
             </tr>
           ))}
@@ -80,16 +92,18 @@ function RunRow({ run, calls }: { run: AnalysisRunRow; calls: AnalysisCall[] }) 
         <div className="min-w-0">
           <div className="flex items-center gap-2">
             <span className="font-medium">#{run.run_id}</span>
-            <span>{run.kind === "synthesis" ? "Synthesis" : "Conversations"}</span>
+            <span className="whitespace-nowrap">{RUN_LABEL[run.kind] ?? run.kind}</span>
             <Badge variant={statusVariant(run.status)}>
               {run.status === "running" && <Loader2 className="size-3 animate-spin" />}{run.status}
             </Badge>
           </div>
-          <div className="text-xs text-muted-foreground">{fmt(run.started_at)} · {run.model}</div>
+          <div className="truncate text-xs text-muted-foreground">
+            {run.kind === "tool" && run.subject && <><code className="font-mono text-foreground">{run.subject}</code> · </>}{fmt(run.started_at)} · {run.model}
+          </div>
         </div>
         <div className="hidden text-right tabular-nums md:block">
-          <div>{run.kind === "synthesis" ? "—" : `${run.ok}${run.failed ? ` + ${run.failed} failed` : ""}`}</div>
-          <div className="text-xs text-muted-foreground">conversations</div>
+          <div>{runUnit(run).value}</div>
+          <div className="text-xs text-muted-foreground">{runUnit(run).unit}</div>
         </div>
         <div className="hidden text-right tabular-nums md:block"><div>{compact(run.input_total)}</div><div className="text-xs text-muted-foreground">input tokens</div></div>
         <div className="hidden text-right tabular-nums md:block"><div>{compact(run.output_tokens)}</div><div className="text-xs text-muted-foreground">output tokens</div></div>
@@ -97,7 +111,10 @@ function RunRow({ run, calls }: { run: AnalysisRunRow; calls: AnalysisCall[] }) 
         <div className="text-right tabular-nums"><div className="font-medium">{usd(run.cost_usd, 3)}</div><div className="text-xs text-muted-foreground">cost</div></div>
       </CollapsibleTrigger>
       <CollapsibleContent className="border-t py-2">
-        <div className="px-3 pb-2"><Link href={`/analysis/runs/${run.run_id}`} className="text-sm underline underline-offset-4 hover:text-foreground">Open run page</Link></div>
+        <div className="flex gap-4 px-3 pb-2 text-sm">
+          <Link href={`/analysis/runs/${run.run_id}`} className="underline underline-offset-4 hover:text-foreground">Open run page</Link>
+          {run.kind === "tool" && run.subject && <Link href={patternHref(run.subject)} className="underline underline-offset-4 hover:text-foreground">Open the designed tool</Link>}
+        </div>
         {run.error && <p className="px-3 pb-2 text-sm text-destructive">{run.error.slice(0, 500)}</p>}
         {calls.length ? <CallsTable calls={calls} /> : <p className="px-3 py-2 text-sm text-muted-foreground">No calls recorded for this run.</p>}
       </CollapsibleContent>
@@ -125,7 +142,7 @@ export function AnalysisDashboard({ totals, daily, runs, calls, priciest, estima
   return (
     <div className="mx-auto w-full max-w-6xl space-y-6 px-4 py-6">
       <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-        <span>Every headless Claude call the analyser made: one per conversation, one per synthesis.</span>
+        <span>Every headless Claude call the analyser made: one per conversation analysed, synthesis, diff rebuild and tool design.</span>
         <Link href="/insights" className="ml-auto underline underline-offset-4 hover:text-foreground">Go to Insights to run an analysis</Link>
       </div>
 
@@ -167,11 +184,7 @@ export function AnalysisDashboard({ totals, daily, runs, calls, priciest, estima
             {priciest.map((c) => (
               <li key={c.call_id} className="flex items-center gap-3 py-2">
                 <div className="min-w-0 flex-1">
-                  {c.kind === "synthesis" || !c.session_id ? (
-                    <span>Synthesis (run #{c.run_id})</span>
-                  ) : (
-                    <Link href={`/s/${c.session_id}`} className="line-clamp-1 hover:underline">{c.title ?? c.session_id}</Link>
-                  )}
+                  <CallSubject c={c} />
                   <div className="text-xs text-muted-foreground">
                     {c.prompt_chars ? `${Math.round(c.prompt_chars / 1000)}k chars · ` : ""}{c.input_total != null ? `${compact(c.input_total)} in · ${compact(c.output_tokens)} out` : "tokens not recorded"}
                   </div>

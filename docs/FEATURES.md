@@ -96,6 +96,7 @@ Your Claude Code history in Postgres, browsable and searchable, plus a "meta Cla
 | Live run page | N of M, segmented progress bar, ETA and rate, totals, "Working on now" with streamed thinking and answer characters, sortable and filterable call table, rows flash on change | `/analysis/runs/<id>` while a batch runs · [demo](http://hindsight.localhost:3100/demo#batch-run) | 2026-11-26 |
 | Cost and usage log | Tokens, cost, duration, prompt size per call; daily spend; estimate for what's left | `/analysis` · [demo](http://hindsight.localhost:3100/demo#costs) | 2026-11-25 |
 | Plan usage | Five-hour and weekly utilisation read from every call, with a forecast of when a window runs out | `/analysis` limits card · [demo](http://hindsight.localhost:3100/demo#costs) | 2026-11-25 |
+| Stop now / stop before the limit resets | A running batch or synthesis can be stopped now, or scheduled to stop just before the 5-hour window resets, so analysis uses only what is left of the current window. Insights can start a batch that way | Running run page, top bar · Insights checkbox | 2026-11-26 |
 
 | Edge case | Handling | How to see it |
 |---|---|---|
@@ -109,6 +110,9 @@ Your Claude Code history in Postgres, browsable and searchable, plus a "meta Cla
 | Hung `claude -p` | Killed after 15 minutes, call marked failed | — |
 | One conversation fails in a batch | Counted as failed, batch continues | Run 24: 101 done, 4 failed · [demo](http://hindsight.localhost:3100/demo#failed-in-batch) |
 | Run marked running forever | Treated as failed after 2 hours | — |
+| Calls still running at the stop time | Nothing new starts in the last 2 minutes; `claude -p` children are killed 30 s before; cut conversations stay pending, not failed | Stop a live run: it ends "stopped" within seconds |
+| Synthesis chained after a stopped batch | Batch exits 3, so `sessions && synthesize` skips it; a synthesis that does start inherits the batch's deadline | — |
+| Window about to reset when starting | Refused if the reset is under 5 minutes away | — |
 
 ## 5. Insights, diffs and Apply
 

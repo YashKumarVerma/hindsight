@@ -3,7 +3,7 @@
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useCallback, useEffect, useRef, useState } from "react"
-import { ArrowUpRight, Check, CircleAlert, Circle, Loader2, RotateCcw, Sparkles } from "lucide-react"
+import { ArrowUpRight, Check, CircleAlert, Circle, Loader2, RotateCcw, Sparkles, Square, TimerOff } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { RunBatch } from "@/components/run-batch"
@@ -79,8 +79,22 @@ export function RunLive({ initial }: { initial: RunDetail }) {
   const stuck = running && !call && startedFor > 60_000
 
   const prepState: StepState = call ? "done" : d.run.status === "failed" ? "failed" : "active"
-  const readState: StepState = !call ? (d.run.status === "failed" ? "failed" : "pending") : call.status === "running" ? "active" : call.status === "success" ? "done" : "failed"
+  const wasStopped = d.run.status === "stopped"
+  const readState: StepState = !call ? (d.run.status === "failed" ? "failed" : "pending") : call.status === "running" ? "active" : call.status === "success" ? "done" : wasStopped ? "pending" : "failed"
   const saveState: StepState = d.run.status === "success" ? "done" : call?.status === "success" ? "active" : "pending"
+
+  const [stopError, setStopError] = useState<string | null>(null)
+  const [stopping, setStopping] = useState<string | null>(null)
+  async function stop(when: "now" | "reset") {
+    setStopError(null)
+    setStopping(when)
+    const r = await fetch("/api/analysis", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "stop", run_id: d.run.run_id, when }) })
+    setStopping(null)
+    if (!r.ok) setStopError((await r.json().catch(() => ({}))).error ?? "Could not stop the run.")
+    else load()
+  }
+  const canStop = running && (d.run.kind === "session" || d.run.kind === "synthesis")
+  const clockOf = (x: string | Date) => new Date(x).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })
 
   async function rerun() {
     if (!d.session) return
@@ -98,7 +112,7 @@ export function RunLive({ initial }: { initial: RunDetail }) {
           <h2 className="text-lg font-semibold">
             {d.session ? <>Analysing “{d.session.title}”</> : d.run.kind === "synthesis" ? "Synthesising skill proposals" : d.run.kind === "tool" ? <>Designing a tool for <code className="font-mono">{d.run.subject}</code></> : "Analysing conversations"}
           </h2>
-          <Badge variant={d.run.status === "success" ? "secondary" : d.run.status === "failed" ? "destructive" : "outline"}>
+          <Badge variant={d.run.status === "success" ? "secondary" : d.run.status === "failed" ? "destructive" : d.run.status === "stopped" ? "secondary" : "outline"}>
             {running && <Loader2 className="size-3 animate-spin" />}{d.run.status === "running" ? "running" : d.run.status}
           </Badge>
         </div>
@@ -107,7 +121,36 @@ export function RunLive({ initial }: { initial: RunDetail }) {
           {d.run.finished_at && ` · took ${secs(t(d.run.finished_at) - t(d.run.started_at))}`}
           {d.run.cost_usd > 0 && ` · $${d.run.cost_usd.toFixed(3)} (USD, as Claude Code reports it)`}
         </p>
+        {d.run.status === "stopped" && <p className="text-sm">{d.run.stop_reason ?? "Stopped."} Conversations it didn&apos;t finish stay pending for the next run.</p>}
       </section>
+
+      {canStop && (
+        <section className="flex flex-wrap items-center gap-2 rounded-xl border bg-card px-4 py-3 text-sm">
+          <div className="min-w-0 flex-1">
+            {d.run.stop_at ? (
+              <>
+                <span className="font-medium">Stops at {clockOf(d.run.stop_at)}.</span>{" "}
+                <span className="text-muted-foreground">Nothing new starts in the last 2 minutes; calls still running 30 s before are cut and stay pending.</span>
+              </>
+            ) : d.reset ? (
+              <span className="text-muted-foreground">
+                5-hour usage window: {Math.round(d.reset.utilization * 100)}% used, resets at {clockOf(d.reset.resets_at)}. Stop before then to keep the new window for your own work.
+              </span>
+            ) : (
+              <span className="text-muted-foreground">Stopping cuts the calls in flight; finished conversations are kept.</span>
+            )}
+          </div>
+          {d.reset && !d.run.stop_at && (
+            <Button size="sm" variant="outline" onClick={() => stop("reset")} disabled={!!stopping}>
+              {stopping === "reset" ? <Loader2 className="size-3.5 animate-spin" /> : <TimerOff className="size-3.5" />}Stop before {clockOf(d.reset.resets_at)} reset
+            </Button>
+          )}
+          <Button size="sm" variant="destructive" onClick={() => stop("now")} disabled={!!stopping}>
+            {stopping === "now" ? <Loader2 className="size-3.5 animate-spin" /> : <Square className="size-3.5" />}Stop now
+          </Button>
+          {stopError && <p className="w-full text-destructive">{stopError}</p>}
+        </section>
+      )}
 
       {isSingle && d.session && (
         <ol className="rounded-xl border bg-card p-4 pb-0">
@@ -138,7 +181,7 @@ export function RunLive({ initial }: { initial: RunDetail }) {
               </>
             )}
             {call?.status === "success" && <>Took {secs(callElapsed)} · {n(call.input_total)} input tokens, {n(call.output_tokens)} output · ${call.cost_usd?.toFixed(3)}</>}
-            {call?.status === "failed" && <span className="text-destructive">{call.error}</span>}
+            {call?.status === "failed" && <span className={wasStopped ? "text-muted-foreground" : "text-destructive"}>{call.error}</span>}
             {!call && d.run.status === "failed" && <span className="text-destructive">{d.run.error}</span>}
           </Step>
           <Step state={saveState} title="Saved findings">

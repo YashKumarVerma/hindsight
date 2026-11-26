@@ -17,7 +17,7 @@ const compact = (v: number | null | undefined) =>
 const usd = (v: number | null | undefined, digits = 2) => (v == null ? "—" : `$${v.toFixed(digits)}`)
 const secs = (s: number | null | undefined) => (s == null ? "—" : s < 60 ? `${s.toFixed(0)} s` : `${Math.floor(s / 60)} m ${Math.round(s % 60)} s`)
 const fmt = (d: Date | string | null) => (d ? new Date(d).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "—")
-const statusVariant = (s: string) => (s === "success" ? "secondary" : s === "running" ? "outline" : "destructive") as "secondary" | "outline" | "destructive"
+const statusVariant = (s: string) => (s === "success" || s === "stopped" ? "secondary" : s === "running" ? "outline" : "destructive") as "secondary" | "outline" | "destructive"
 
 function Tile({ label, value, sub }: { label: string; value: string; sub?: string }) {
   return (

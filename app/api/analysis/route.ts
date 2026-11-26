@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process"
 import path from "node:path"
 import { isUuid, q } from "@/lib/db"
+import { getFiveHourReset } from "@/lib/queries"
 
 const MODEL = process.env.ANALYSIS_MODEL ?? "claude-opus-5-5"
 
@@ -8,9 +9,28 @@ const MODEL = process.env.ANALYSIS_MODEL ?? "claude-opus-5-5"
 //   { action: "session", session_id } -> one conversation; returns run_id so the UI can open the run page
 //   { action: "sessions" | "synthesize" | "all" } -> all pending conversations / proposals / both
 export async function POST(req: Request) {
-  const { action, session_id, pattern } = (await req.json().catch(() => ({}))) as { action?: string; session_id?: string; pattern?: string }
-  if (!["session", "sessions", "synthesize", "all", "tool"].includes(action ?? "")) {
-    return Response.json({ error: "action must be 'session', 'sessions', 'synthesize', 'all' or 'tool'." }, { status: 400 })
+  const { action, session_id, pattern, run_id, when, until_reset } = (await req.json().catch(() => ({}))) as {
+    action?: string; session_id?: string; pattern?: string; run_id?: number; when?: string; until_reset?: boolean
+  }
+  if (!["session", "sessions", "synthesize", "all", "tool", "stop"].includes(action ?? "")) {
+    return Response.json({ error: "action must be 'session', 'sessions', 'synthesize', 'all', 'tool' or 'stop'." }, { status: 400 })
+  }
+  // { action: "stop", run_id, when: "now" | "reset" }: the analyser polls stop_at, starts nothing new 2 min before it and kills running calls 30 s before.
+  if (action === "stop") {
+    if (!Number.isInteger(run_id)) return Response.json({ error: "run_id must be a run number." }, { status: 400 })
+    let at: Date, reason: string
+    if (when === "reset") {
+      const w = await getFiveHourReset()
+      if (!w) return Response.json({ error: "No current usage window known. Check plan usage on the Analysis page first." }, { status: 409 })
+      at = new Date(w.resets_at)
+      reason = `Stopped before the 5-hour usage limit reset at ${at.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Kolkata" })}.`
+    } else {
+      at = new Date()
+      reason = "Stopped from the UI."
+    }
+    const rows = await q(`UPDATE claude.analysis_runs SET stop_at = $2, stop_reason = $3 WHERE run_id = $1 AND status = 'running' AND kind IN ('session', 'synthesis') RETURNING run_id`, [run_id, at, reason])
+    if (!rows.length) return Response.json({ error: "That run isn't running." }, { status: 409 })
+    return Response.json({ stop_at: at, reason })
   }
   // { action: "tool", pattern }: design a tool for one Bash pattern. Its own table and no lock, so it can run beside an analysis.
   if (action === "tool") {
@@ -36,6 +56,14 @@ export async function POST(req: Request) {
     return Response.json({ run_id }, { status: 202 })
   }
 
-  run(action === "all" ? `node "${script}" sessions && node "${script}" synthesize` : `node "${script}" ${action}`)
-  return Response.json({ started: action }, { status: 202 })
+  // until_reset: use only what's left of the current 5-hour window; both steps get the same deadline.
+  let stopAt = ""
+  if (until_reset) {
+    const w = await getFiveHourReset()
+    if (!w) return Response.json({ error: "No current usage window known. Check plan usage on the Analysis page first." }, { status: 409 })
+    if (new Date(w.resets_at).getTime() - Date.now() < 5 * 60_000) return Response.json({ error: "The 5-hour window resets in under 5 minutes; nothing would finish in time." }, { status: 409 })
+    stopAt = ` --stop-at ${new Date(w.resets_at).toISOString()}`
+  }
+  run(action === "all" ? `node "${script}" sessions${stopAt} && node "${script}" synthesize${stopAt}` : `node "${script}" ${action}${stopAt}`)
+  return Response.json({ started: action, stop_at: stopAt ? stopAt.trim().split(" ")[1] : null }, { status: 202 })
 }

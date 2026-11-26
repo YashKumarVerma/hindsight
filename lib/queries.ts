@@ -233,7 +233,7 @@ export type Finding = {
 }
 export type AnalysisRun = {
   run_id: number; kind: string; status: string; model: string; started_at: Date; finished_at: Date | null
-  sessions_done: number; sessions_failed: number; sessions_total?: number | null; subject?: string | null; cost_usd: number; error: string | null
+  sessions_done: number; sessions_failed: number; sessions_total?: number | null; subject?: string | null; stop_at?: Date | null; stop_reason?: string | null; cost_usd: number; error: string | null
 }
 
 const proposalSql = (where: string) => `
@@ -403,6 +403,7 @@ export type RunDetail = {
   expected_ms_per_char: number | null
   // Typical ms per prompt character by call kind, for the "usually about" bars.
   expected: Record<string, number>
+  reset: { resets_at: Date; utilization: number } | null
   now: Date
 }
 
@@ -410,7 +411,7 @@ export async function getRunDetail(id: string): Promise<RunDetail | null> {
   const [run] = await q<AnalysisRun>(`
     SELECT run_id::int, kind::text,
            CASE WHEN status = 'running' AND started_at < now() - interval '2 hours' THEN 'failed' ELSE status::text END AS status,
-           model, started_at, finished_at, sessions_done, sessions_failed, sessions_total, subject, cost_usd::float, error
+           model, started_at, finished_at, sessions_done, sessions_failed, sessions_total, subject, stop_at, stop_reason, cost_usd::float, error
     FROM claude.analysis_runs WHERE run_id = $1`, [id])
   if (!run) return null
   const calls = await q<RunDetail["calls"][number]>(`
@@ -448,7 +449,16 @@ export async function getRunDetail(id: string): Promise<RunDetail | null> {
     FROM claude.analysis_calls WHERE status = 'success' AND duration_ms IS NOT NULL AND prompt_chars > 0 GROUP BY kind`)
   const expected = Object.fromEntries(speeds.filter((r) => r.ms_per_char).map((r) => [r.kind, r.ms_per_char!]))
   const [{ now }] = await q<{ now: Date }>(`SELECT now() AS now`)
-  return { run, calls, findings, proposals, session, expected_ms_per_char: expected.session ?? null, expected, now }
+  const reset = run.status === "running" ? await getFiveHourReset() : null
+  return { run, calls, findings, proposals, session, expected_ms_per_char: expected.session ?? null, expected, reset, now }
+}
+
+// The current 5-hour window from the newest usage reading, if it hasn't reset yet: the deadline for "stop before the limit resets".
+export async function getFiveHourReset(): Promise<{ resets_at: Date; utilization: number } | null> {
+  const [r] = await q<{ resets_at: Date; utilization: number }>(`
+    SELECT five_hour_resets_at AS resets_at, five_hour_utilization::float AS utilization FROM claude.rate_limit_snapshots
+    WHERE five_hour_resets_at > now() ORDER BY captured_at DESC LIMIT 1`)
+  return r ?? null
 }
 
 export type LimitWindow = {

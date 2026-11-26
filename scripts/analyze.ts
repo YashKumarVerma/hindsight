@@ -51,6 +51,32 @@ type StreamResult = {
 
 // stream-json (not json) because only the stream carries the rate_limit_event.
 type Progress = { answer: number; thinking: number }
+
+// ---------------------------------------------------------------- stopping (Stop now / stop before the limit resets)
+// claude -p processes in flight, so a stop can kill them instead of letting them spill into the next usage window.
+const LIVE = new Set<ReturnType<typeof spawn>>()
+let stopReason: string | null = null
+const STOP_NEW_MS = 120_000 // start nothing that would likely still be running at the stop time
+const KILL_EARLY_MS = 30_000
+
+// Polls the run's stop_at (set from the UI, or by --stop-at). Two stages: no new work, then kill what's running.
+function watchStop(runId: number) {
+  let stopAt: number | null = null
+  const check = async () => {
+    const [r] = await q<{ stop_at: Date | null; stop_reason: string | null }>(`SELECT stop_at, stop_reason FROM claude.analysis_runs WHERE run_id = $1`, [runId]).catch(() => [])
+    stopAt = r?.stop_at ? new Date(r.stop_at).getTime() : null
+    if (stopAt && Date.now() >= stopAt - KILL_EARLY_MS && !stopReason) {
+      stopReason = r?.stop_reason ?? "Stopped."
+      for (const child of LIVE) child.kill("SIGTERM")
+    }
+  }
+  const timer = setInterval(check, 3000)
+  return {
+    ready: check(),
+    noNewWork: () => !!stopReason || (stopAt != null && Date.now() + STOP_NEW_MS >= stopAt),
+    stop: () => clearInterval(timer),
+  }
+}
 function runClaude(model: string, system: string, prompt: string, schema?: object, onProgress?: (p: Progress) => void) {
   const args = [
     "-p", "--model", model, "--output-format", "stream-json", "--verbose", "--include-partial-messages", "--tools", "", "--no-session-persistence",
@@ -59,6 +85,7 @@ function runClaude(model: string, system: string, prompt: string, schema?: objec
   ]
   return new Promise<{ result: StreamResult; rateLimit?: RateLimitInfo; code: number | null; stderr: string }>((resolve, reject) => {
     const child = spawn(CLAUDE, args, { stdio: ["pipe", "pipe", "pipe"] })
+    LIVE.add(child)
     let out = "", err = "", seen = 0
     const progress: Progress = { answer: 0, thinking: 0 }
     const timer = setTimeout(() => child.kill("SIGTERM"), 15 * 60_000)
@@ -82,6 +109,7 @@ function runClaude(model: string, system: string, prompt: string, schema?: objec
     child.on("error", reject)
     child.on("close", (code) => {
       clearTimeout(timer)
+      LIVE.delete(child)
       const events = out.split("\n").filter(Boolean).flatMap((l) => { try { return [JSON.parse(l)] } catch { return [] } })
       const result = events.filter((e) => e.type === "result").at(-1) ?? {}
       const rateLimit = events.filter((e) => e.type === "rate_limit_event").at(-1)?.rate_limit_info
@@ -169,7 +197,7 @@ const finishCall = (db: pg.Pool | pg.PoolClient, callId: string, r: ClaudeResult
      counts.findings ?? null, counts.workflows ?? null, counts.proposals ?? null])
 
 const failCall = (callId: string, e: unknown) =>
-  q(`UPDATE claude.analysis_calls SET status = 'failed', finished_at = clock_timestamp(), error = $2 WHERE call_id = $1`, [callId, String((e as Error)?.message ?? e).slice(0, 4000)])
+  q(`UPDATE claude.analysis_calls SET status = 'failed', finished_at = clock_timestamp(), error = $2 WHERE call_id = $1`, [callId, stopReason ?? String((e as Error)?.message ?? e).slice(0, 4000)])
 
 // ---------------------------------------------------------------- pass 1: one conversation
 const FINDING_KINDS = ["manual_follow_up", "correction", "skill_failure", "missing_instruction", "outdated_instruction", "other"]
@@ -675,6 +703,11 @@ async function designTool(pattern: string, runId: number) {
   return { proposal_id, cost: result.cost, chars: prompt.length }
 }
 
+async function markStopped(runId: number) {
+  await q(`UPDATE claude.analysis_runs SET status = 'stopped', finished_at = clock_timestamp(), stop_reason = coalesce($2, stop_reason, 'Stopped.') WHERE run_id = $1`, [runId, stopReason])
+  console.log(`stopped: ${stopReason ?? "before the stop time"}`)
+}
+
 async function main() {
   const [cmd = "sessions", ...rest] = process.argv.slice(2)
   const flag = (name: string) => { const i = rest.indexOf(`--${name}`); return i >= 0 ? rest[i + 1] : undefined }
@@ -751,11 +784,29 @@ async function main() {
     ? await q<{ run_id: number }>(`UPDATE claude.analysis_runs SET model = $2 WHERE run_id = $1 RETURNING run_id::int`, [givenRun, MODEL])
     : await q<{ run_id: number }>(`INSERT INTO claude.analysis_runs (kind, model) VALUES ($1, $2) RETURNING run_id::int`, [kind, MODEL])
   console.log(`analysis run ${runId} (${kind}, ${MODEL})`)
+  // --stop-at <iso>: only use what's left of the current usage window (from "Stop before the limit resets").
+  const stopAtFlag = flag("stop-at")
+  if (stopAtFlag && !Number.isNaN(Date.parse(stopAtFlag))) {
+    const at = new Date(stopAtFlag)
+    await q(`UPDATE claude.analysis_runs SET stop_at = $2, stop_reason = $3 WHERE run_id = $1`,
+      [runId, at, `Stopped before the 5-hour usage limit reset at ${at.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })}.`])
+  } else if (kind === "synthesis") {
+    // Chained after a batch ("Analyse all") that was told to stop before the reset: keep the same deadline.
+    await q(`UPDATE claude.analysis_runs r SET stop_at = p.stop_at, stop_reason = p.stop_reason
+             FROM (SELECT stop_at, stop_reason FROM claude.analysis_runs WHERE kind = 'session' AND stop_at > now() AND finished_at > now() - interval '2 minutes'
+                   ORDER BY run_id DESC LIMIT 1) p WHERE r.run_id = $1`, [runId])
+  }
+  const watch = watchStop(runId)
+  await watch.ready
+  let stopped = false
   try {
-    if (kind === "synthesis") {
+    if (watch.noNewWork()) {
+      stopped = true
+    } else if (kind === "synthesis") {
       const r = await synthesize(runId)
       console.log(`proposed ${r.newSkills} new skills and ${r.updates} skill updates (${r.kept} stored), $${r.cost.toFixed(3)}, prompt ${r.chars} chars`)
-      await rebuildMany(r.updateIds, runId)
+      if (watch.noNewWork()) stopped = true
+      else await rebuildMany(r.updateIds, runId)
     } else {
       const only = flag("session")
       const limit = Number(flag("limit") ?? 1000)
@@ -784,24 +835,33 @@ async function main() {
       }
       let next = 0
       const worker = async () => {
-        while (next < todo.length) {
+        while (next < todo.length && !watch.noNewWork()) {
           const { session_id } = todo[next++]
           try {
             const r = await analyzeSession(session_id, runId)
             console.log(`✓ ${session_id}  ${r.findings} findings, ${r.workflows} workflows, ${Math.round(r.chars / 1000)}k chars, $${r.cost.toFixed(3)}`)
           } catch (e) {
-            await q(`UPDATE claude.analysis_runs SET sessions_failed = sessions_failed + 1 WHERE run_id = $1`, [runId])
-            console.error(`✗ ${session_id}  ${(e as Error).message.slice(0, 300)}`)
+            // A call killed by a stop isn't a failure: the conversation just stays pending.
+            if (!stopReason) await q(`UPDATE claude.analysis_runs SET sessions_failed = sessions_failed + 1 WHERE run_id = $1`, [runId])
+            console.error(`✗ ${session_id}  ${stopReason ?? (e as Error).message.slice(0, 300)}`)
           }
         }
       }
       await Promise.all(Array.from({ length: Math.max(1, concurrency) }, worker))
+      if (next < todo.length || stopReason) stopped = true
     }
-    await q(`UPDATE claude.analysis_runs SET status = 'success', finished_at = clock_timestamp() WHERE run_id = $1`, [runId])
+    if (stopped) await markStopped(runId)
+    else await q(`UPDATE claude.analysis_runs SET status = 'success', finished_at = clock_timestamp() WHERE run_id = $1`, [runId])
   } catch (e) {
-    await q(`UPDATE claude.analysis_runs SET status = 'failed', finished_at = clock_timestamp(), error = $2 WHERE run_id = $1`, [runId, (e as Error).message.slice(0, 4000)])
-    throw e
+    if (stopReason) { await markStopped(runId); stopped = true }
+    else {
+      await q(`UPDATE claude.analysis_runs SET status = 'failed', finished_at = clock_timestamp(), error = $2 WHERE run_id = $1`, [runId, (e as Error).message.slice(0, 4000)])
+      throw e
+    }
   } finally {
+    watch.stop()
+    // Exit 3 on a stop, so "sessions && synthesize" doesn't start a synthesis in the new window.
+    if (stopped) process.exitCode = 3
     const [r] = await q<{ cost_usd: string; sessions_done: number; sessions_failed: number }>(`SELECT cost_usd, sessions_done, sessions_failed FROM claude.analysis_runs WHERE run_id = $1`, [runId])
     if (r) console.log(`done: ${r.sessions_done} ok, ${r.sessions_failed} failed, $${Number(r.cost_usd).toFixed(3)} total`)
     lock.release()

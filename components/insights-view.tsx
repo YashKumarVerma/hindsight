@@ -14,6 +14,7 @@ import type { AnalysisRun, Finding, Proposal } from "@/lib/queries"
 import { cn } from "@/lib/utils"
 
 type Props = {
+  reset?: { resets_at: Date | string; utilization: number } | null
   proposals: Proposal[]
   findings: Finding[]
   runs: AnalysisRun[]
@@ -147,7 +148,9 @@ export function FindingCard({ f, onChange }: { f: Finding; onChange: () => void 
   )
 }
 
-export function InsightsView({ proposals, findings, runs, stats, initialTab }: Props) {
+export function InsightsView({ proposals, findings, runs, stats, initialTab, reset }: Props) {
+  // Off by default: on, the batch uses only what's left of the current 5-hour window.
+  const [untilReset, setUntilReset] = useState(false)
   const router = useRouter()
   const [tab, setTab] = useState<Tab>((["updates", "new", "findings", "apply"] as const).find((t) => t === initialTab) ?? "updates")
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("open")
@@ -166,7 +169,7 @@ export function InsightsView({ proposals, findings, runs, stats, initialTab }: P
   const start = async (action: "all" | "synthesize") => {
     setError(null)
     setStarting(action)
-    const r = await fetch("/api/analysis", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action }) })
+    const r = await fetch("/api/analysis", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action, until_reset: untilReset && !!reset }) })
     if (!r.ok) setError((await r.json().catch(() => ({}))).error ?? "Could not start the analysis.")
     setTimeout(() => { setStarting(null); router.refresh() }, 1500)
   }
@@ -204,6 +207,12 @@ export function InsightsView({ proposals, findings, runs, stats, initialTab }: P
               {starting === "synthesize" ? <Loader2 className="size-3.5 animate-spin" /> : <RefreshCw className="size-3.5" />}
               Refresh proposals
             </Button>
+            {reset && (
+              <label className="flex w-full items-center justify-end gap-2 text-xs text-muted-foreground" title="Starts nothing new in the last 2 minutes and cuts calls still running 30 s before the reset; unfinished conversations stay pending.">
+                <input type="checkbox" checked={untilReset} onChange={(e) => setUntilReset(e.target.checked)} />
+                Stop before the 5-hour limit resets at {new Date(reset.resets_at).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })} ({Math.round(reset.utilization * 100)}% used)
+              </label>
+            )}
           </div>
         </div>
         <div className="flex flex-wrap gap-x-5 gap-y-1 text-sm text-muted-foreground">

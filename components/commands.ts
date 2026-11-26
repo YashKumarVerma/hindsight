@@ -1,4 +1,4 @@
-import { Activity, FilePen, History, LayoutDashboard, MessagesSquare, Moon, PanelLeft, Presentation, RefreshCw, Sparkles, Sun, SunMoon } from "lucide-react"
+import { Activity, FilePen, History, LayoutDashboard, MessagesSquare, Moon, PanelLeft, Presentation, RefreshCw, Sparkles, Sun, SunMoon, Wrench } from "lucide-react"
 import { setTheme } from "@/components/theme-toggle"
 
 export type CommandCtx = { go: (href: string) => void; pathname: string; toggleSidebar: () => void; fail: (msg: string) => void }
@@ -46,6 +46,7 @@ export const COMMANDS: PaletteCommand[] = [
   { name: "convs", aliases: ["conversations", "list"], hint: "Go to Conversations", icon: MessagesSquare, run: ({ go }) => go("/conversations") },
   { name: "insights", hint: "Go to Insights", icon: Sparkles, run: ({ go }) => go("/insights") },
   { name: "apply", hint: "Go to Insights › Apply changes", icon: FilePen, run: ({ go }) => go("/insights?tab=apply") },
+  { name: "tools", aliases: ["failures", "bash"], hint: "Go to Tools: usage, failures, what to automate", icon: Wrench, run: ({ go }) => go("/tools") },
   { name: "runs", aliases: ["analysis", "limits"], hint: "Go to Analysis runs and plan usage", icon: Activity, run: ({ go }) => go("/analysis") },
   { name: "history", aliases: ["syncs"], hint: "Go to Sync history", icon: History, run: ({ go }) => go("/runs") },
   { name: "demo", aliases: ["features", "showcase"], hint: "Live examples of every feature and edge case", icon: Presentation, run: ({ go }) => go("/demo") },

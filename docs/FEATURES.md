@@ -56,7 +56,29 @@ Your Claude Code history in Postgres, browsable and searchable, plus a "meta Cla
 | `:analyse` outside a conversation | Hidden; only offered on `/s/<id>` | ⌘: on the Dashboard |
 | Phone width | Every page checked at 400px for sideways scroll | `node scripts/ui-check.mjs` |
 
-## 3. Analysis ("meta Claude")
+## 3. Tools: usage, failures, what to automate
+
+| Feature | What it does | Shot | Since |
+|---|---|---|---|
+| Tools page | Every tool call across your history: totals, failure rate, Bash share, how much Bash duplicates built-in tools | `/tools` top tiles · [demo](http://hindsight.localhost:3100/demo#tools) | 2026-11-26 |
+| Bash patterns | 10k Bash commands reduced to ~600 patterns (`git push`, `glab api`, `curl gitlab…/api`), sortable by calls, conversations, failures; examples open the exact message | `/tools#patterns`, one row expanded | 2026-11-26 |
+| Build-a-tool candidates | Patterns ranked by how many conversations repeat them, weighted up when they fail; git and shell plumbing left out | `/tools#candidates` | 2026-11-26 |
+| Recurring failures | Tool errors grouped by shape, with examples | `/tools#failures` · [demo](http://hindsight.localhost:3100/demo#tool-failures) | 2026-11-26 |
+| Per-tool table | Calls, failures, conversations, 30-day sparkline, MCP server | `/tools#tools` | 2026-11-26 |
+
+| Edge case | Handling | How to see it |
+|---|---|---|
+| Setup and filters around the real command (`cd x && … \| head`) | Dropped; the main step names the pattern | `scripts/check-tool-signature.ts` |
+| Heredoc bodies and `\` line breaks | Treated as part of one command, not new commands | Same |
+| `id=$(glab api …)`, `until out=$(…)` | Inner command used | Same |
+| `$P sql …` after `P=/path/run.sh` | Named after the script | a `<script>.sh` row in Bash patterns |
+| Quoted paths with spaces (`"…/Google Chrome"`) | Kept as one word | `Google Chrome` row |
+| Flag values (`kubectl -n prod get`) | Not mistaken for subcommands | `kubectl get …` rows |
+| Errors with paths, ids, numbers | Masked so the same failure groups together; harness refusals (you rejected, auto-mode classifier, settings) named as such | `/tools#failures` |
+| Bash doing built-in work (grep, cat, ls, sed) | Tagged "use Grep/Read/Glob" and kept out of candidates | Badges in Bash patterns |
+| Page weight with hundreds of rows | Examples render only when a row is opened | — |
+
+## 4. Analysis ("meta Claude")
 
 | Feature | What it does | Shot | Since |
 |---|---|---|---|
@@ -80,7 +102,7 @@ Your Claude Code history in Postgres, browsable and searchable, plus a "meta Cla
 | One conversation fails in a batch | Counted as failed, batch continues | Run 24: 101 done, 4 failed · [demo](http://hindsight.localhost:3100/demo#failed-in-batch) |
 | Run marked running forever | Treated as failed after 2 hours | — |
 
-## 4. Insights, diffs and Apply
+## 5. Insights, diffs and Apply
 
 | Feature | What it does | Shot | Since |
 |---|---|---|---|
@@ -114,3 +136,4 @@ Lines that sell, with the shot that backs each:
 - "Your year with Claude Code": Dashboard heatmap and punch card.
 - "Doesn't waste your plan": Blocked conversations skipped, idle-only queue, cost log.
 - "⌘K for everything": palette with `:` commands.
+- "Find what to automate": Tools page candidates, e.g. `glab api` repeated in 23 conversations.

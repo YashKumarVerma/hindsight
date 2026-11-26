@@ -39,6 +39,12 @@ export const DEMO: DemoItem[] = [
   { id: "untitled", area: "Browse", kind: "edge", title: "Untitled conversations fall back to the first prompt", show: "Conversations with no title",
     sql: S("nullif(s.custom_title, '') IS NULL AND s.ai_title IS NULL AND s.last_prompt IS NOT NULL", `'no title'`) },
 
+  // Tools
+  { id: "tools", area: "Tools", kind: "feature", title: "Tool usage and what to automate", show: "Candidates for new tools, recurring failures, Bash patterns", href: "/tools" },
+  { id: "tool-failures", area: "Tools", kind: "edge", title: "Most common tool failure types", show: "Failed calls by tool, newest first (grouped on the Tools page)",
+    sql: `SELECT '/s/' || c.session_id || '?focus=' || c.call_event_id AS href, c.tool_name AS label, left(regexp_replace(coalesce(c.result_text, ''), '\\s+', ' ', 'g'), 90) AS note
+          FROM claude.tool_calls c WHERE c.is_error AND NOT c.is_inherited ORDER BY c.called_at DESC NULLS LAST LIMIT 5` },
+
   // Analysis
   { id: "analysis-box", area: "Analysis", kind: "feature", title: "Analysis on a conversation", show: "Summary and findings box at the top",
     sql: `SELECT '/s/' || s.session_id AS href, ${T} AS label, count(f.*) || ' findings' AS note

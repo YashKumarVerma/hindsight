@@ -3,7 +3,7 @@
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useCallback, useEffect, useState } from "react"
-import { Check, Copy, FileCode, Loader2, Sparkles } from "lucide-react"
+import { Check, ChevronRight, Copy, FileCode, Loader2, Sparkles } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import type { PatternDetail, ToolProposal } from "@/lib/tool-usage"
@@ -28,17 +28,24 @@ function ProposalCard({ p }: { p: ToolProposal }) {
   const s = p.spec
   const callLink = (n: number) => { const c = s.sample?.[n - 1]; return c ? `/s/${c.session_id}?focus=${c.event_id}` : null }
   return (
-    <article className="space-y-5 rounded-xl border bg-card p-5">
-      <header className="space-y-1.5">
-        <div className="flex flex-wrap items-center gap-2">
-          <code className="font-mono text-base font-semibold">{p.name}</code>
-          <Badge>{KIND[p.kind] ?? p.kind}</Badge>
-          {s.existing_skill && <Badge variant="outline">extends {s.existing_skill}</Badge>}
-          <span className="ml-auto text-xs text-muted-foreground">{when(p.created_at)} · from {p.calls_sent} of {p.calls_seen} calls{p.cost_usd != null ? ` · $${p.cost_usd.toFixed(3)}` : ""}</span>
+    // Collapsed to name, kind and one line until clicked, so several proposals stay scannable.
+    <details className="group rounded-xl border bg-card">
+      <summary className="flex cursor-pointer list-none items-start gap-3 p-4 hover:bg-muted/30">
+        <ChevronRight className="mt-0.5 size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-90" />
+        <div className="min-w-0 flex-1 space-y-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <code className="font-mono text-base font-semibold">{p.name}</code>
+            <Badge>{KIND[p.kind] ?? p.kind}</Badge>
+            {s.existing_skill && <Badge variant="outline">extends {s.existing_skill}</Badge>}
+            <span className="ml-auto text-xs text-muted-foreground">
+              {s.failure_handling.length} failures handled · {s.files.length} file{s.files.length === 1 ? "" : "s"} · {when(p.created_at)}{p.cost_usd != null ? ` · $${p.cost_usd.toFixed(2)}` : ""}
+            </span>
+          </div>
+          <p className="line-clamp-1 text-sm text-muted-foreground group-open:line-clamp-none group-open:text-foreground">{p.summary}</p>
         </div>
-        <p className="text-sm font-medium">{p.summary}</p>
-        <p className="text-sm text-muted-foreground">{s.why}</p>
-      </header>
+      </summary>
+      <div className="space-y-5 border-t px-5 pt-4 pb-5">
+      <p className="text-sm text-muted-foreground">{s.why} <span className="text-xs">(from {p.calls_sent} of {p.calls_seen} calls)</span></p>
 
       <section className="space-y-2">
         <h4 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">Interface</h4>
@@ -98,7 +105,8 @@ function ProposalCard({ p }: { p: ToolProposal }) {
           <pre className="max-h-[32rem] overflow-auto p-3 font-mono text-xs leading-5">{f.content}</pre>
         </section>
       ))}
-    </article>
+      </div>
+    </details>
   )
 }
 
@@ -109,6 +117,7 @@ export function PatternView({ d, proposals, run }: { d: PatternDetail; proposals
   const [error, setError] = useState<string | null>(run?.status === "failed" ? run.error : null)
   const [starting, setStarting] = useState(false)
   const [onlyFailed, setOnlyFailed] = useState(false)
+  const [allCalls, setAllCalls] = useState(false)
   const [now, setNow] = useState(() => Date.now())
 
   const poll = useCallback(async (id: number) => {
@@ -180,7 +189,12 @@ export function PatternView({ d, proposals, run }: { d: PatternDetail; proposals
         {error && <p className="w-full text-sm text-destructive">{error}</p>}
       </section>
 
-      {proposals.map((p) => <ProposalCard key={p.proposal_id} p={p} />)}
+      {proposals.length > 0 && (
+        <section className="space-y-2">
+          <h3 className="text-sm font-medium">Proposed tools <span className="text-muted-foreground">{proposals.length}</span></h3>
+          {proposals.map((p) => <ProposalCard key={p.proposal_id} p={p} />)}
+        </section>
+      )}
 
       <section className="space-y-2">
         <div className="flex items-center gap-3">
@@ -188,7 +202,7 @@ export function PatternView({ d, proposals, run }: { d: PatternDetail; proposals
           {d.failed > 0 && <label className="flex items-center gap-2 text-sm text-muted-foreground"><input type="checkbox" checked={onlyFailed} onChange={(e) => setOnlyFailed(e.target.checked)} />Only failures</label>}
         </div>
         <ul className="divide-y rounded-xl border bg-card">
-          {shown.map((c) => (
+          {(allCalls ? shown : shown.slice(0, 15)).map((c) => (
             <li key={c.event_id} className="px-4 py-2.5">
               <Link href={`/s/${c.session_id}?focus=${c.event_id}`} className="group block space-y-1">
                 <div className="flex items-center gap-2 text-xs text-muted-foreground">
@@ -202,6 +216,9 @@ export function PatternView({ d, proposals, run }: { d: PatternDetail; proposals
             </li>
           ))}
         </ul>
+        {!allCalls && shown.length > 15 && (
+          <Button variant="outline" size="sm" className="w-full" onClick={() => setAllCalls(true)}>Show all {shown.length} calls</Button>
+        )}
       </section>
     </div>
   )

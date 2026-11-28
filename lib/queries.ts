@@ -324,10 +324,10 @@ export async function getAnalysisDashboard() {
               AND s.analysis_blocked IS NULL AND (NOT s.is_analyzed OR s.ended_at > s.analyzed_at)) AS pending
     FROM claude.analysis_calls c`)
   const daily = await q<{ day: string; calls: number; cost_usd: number; tokens: number }>(`
-    SELECT to_char(date_trunc('day', c.started_at AT TIME ZONE 'Asia/Kolkata'), 'YYYY-MM-DD') AS day, count(*)::int AS calls,
+    SELECT to_char(date_trunc('day', c.started_at AT TIME ZONE $1), 'YYYY-MM-DD') AS day, count(*)::int AS calls,
            coalesce(sum(c.cost_usd), 0)::float AS cost_usd, coalesce(sum(${INPUT_TOTAL} + c.output_tokens), 0)::float AS tokens
     FROM claude.analysis_calls c WHERE c.started_at > now() - interval '30 days'
-    GROUP BY 1 ORDER BY 1`)
+    GROUP BY 1 ORDER BY 1`, [tz()])
   const runs = await q<AnalysisRunRow>(`
     SELECT r.run_id::int, r.kind::text,
            CASE WHEN r.status = 'running' AND r.started_at < now() - interval '2 hours' THEN 'failed' ELSE r.status::text END AS status,
@@ -521,7 +521,8 @@ export type Activity = {
   busiest_tools: { session_id: string; title: string; tool_calls: number } | null
 }
 
-const TZ = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"
+// Set at startup from your conversations (lib/background.ts), so day buckets follow your clock.
+const tz = () => Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"
 const typed = "kind = 'prompt' AND NOT is_inherited AND NOT is_sidechain"
 
 export async function getActivity(): Promise<Activity> {
@@ -547,10 +548,10 @@ export async function getActivity(): Promise<Activity> {
              coalesce(s.cost, 0) AS cost, coalesce(s.lines, 0) AS lines
       FROM generate_series((SELECT min(day) FROM m WHERE prompts > 0), (now() AT TIME ZONE $1)::date, interval '1 day') g
       LEFT JOIN m ON m.day = g::date LEFT JOIN t ON t.day = g::date LEFT JOIN s ON s.day = g::date
-      ORDER BY g`, [TZ]),
+      ORDER BY g`, [tz()]),
     qCached<{ dow: number; hour: number; prompts: number }>(`
       SELECT extract(isodow FROM occurred_at AT TIME ZONE $1)::int AS dow, extract(hour FROM occurred_at AT TIME ZONE $1)::int AS hour, count(*)::int AS prompts
-      FROM claude.messages WHERE ${typed} GROUP BY 1, 2`, [TZ]),
+      FROM claude.messages WHERE ${typed} GROUP BY 1, 2`, [tz()]),
     qCached<Activity["tokens"]>(`
       SELECT coalesce(sum(input_tokens), 0)::float AS input, coalesce(sum(output_tokens), 0)::float AS output,
              coalesce(sum(cache_read_input_tokens), 0)::float AS cache_read, coalesce(sum(cache_creation_input_tokens), 0)::float AS cache_write,
@@ -573,5 +574,5 @@ export async function getActivity(): Promise<Activity> {
     qCached<NonNullable<Activity["busiest_tools"]>>(`
       SELECT session_id, coalesce(title, (SELECT CASE WHEN length(btrim(m.text)) > 70 THEN left(btrim(m.text), 69) || '…' ELSE btrim(m.text) END FROM claude.messages m WHERE m.session_id = v.session_id AND m.kind = 'prompt' AND NOT m.is_inherited ORDER BY m.occurred_at LIMIT 1), 'Untitled') AS title, tool_calls::int FROM claude.v_session_summary v ORDER BY tool_calls DESC NULLS LAST LIMIT 1`),
   ])
-  return { tz: TZ, daily, punch, tokens, words, lines, models, projects, biggest: biggest ?? null, busiest_tools: busiest_tools ?? null }
+  return { tz: tz(), daily, punch, tokens, words, lines, models, projects, biggest: biggest ?? null, busiest_tools: busiest_tools ?? null }
 }

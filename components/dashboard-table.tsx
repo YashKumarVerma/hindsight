@@ -14,12 +14,12 @@ import { cn } from "@/lib/utils"
 type SortKey = "title" | "is_analyzed" | "ended_at" | "duration" | "prompts" | "replies" | "tool_calls" | "subagents" | "output_tokens" | "cost_usd"
 const RANGES = { all: "All time", "7": "Last 7 days", "30": "Last 30 days", "90": "Last 90 days" } as const
 
-const n = (v: number | null | undefined) => (v == null ? "—" : Math.round(v).toLocaleString("en-IN"))
+const n = (v: number | null | undefined) => (v == null ? "—" : Math.round(v).toLocaleString())
 const durationMin = (r: DashboardRow) =>
   r.started_at && r.ended_at ? (new Date(r.ended_at).getTime() - new Date(r.started_at).getTime()) / 60000 : null
 const fmtDuration = (m: number | null) => (m == null ? "—" : m < 60 ? `${Math.round(m)} min` : `${Math.floor(m / 60)} h ${Math.round(m % 60)} m`)
 const fmtDate = (d: Date | null) =>
-  d ? new Date(d).toLocaleString("en-IN", { day: "numeric", month: "short", year: "2-digit", hour: "2-digit", minute: "2-digit" }) : "—"
+  d ? new Date(d).toLocaleString(undefined, { day: "numeric", month: "short", year: "2-digit", hour: "2-digit", minute: "2-digit" }) : "—"
 
 const value = (r: DashboardRow, k: SortKey): number | string => {
   if (k === "title") return r.title.toLowerCase()

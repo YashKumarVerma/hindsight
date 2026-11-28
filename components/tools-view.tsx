@@ -11,7 +11,7 @@ import { Input } from "@/components/ui/input"
 import type { Example, ToolUsage } from "@/lib/tool-usage"
 import { cn } from "@/lib/utils"
 
-const n = (v: number) => v.toLocaleString("en-IN")
+const n = (v: number) => v.toLocaleString()
 const pct = (a: number, b: number) => (b ? `${((a / b) * 100).toFixed(a / b < 0.1 ? 1 : 0)}%` : "—")
 const ago = (d: Date | string | null, now: number) => {
   if (!d) return "—"

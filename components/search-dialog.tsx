@@ -10,7 +10,7 @@ import { Command, CommandDialog, CommandEmpty, CommandGroup, CommandInput, Comma
 import type { SearchGroup, SearchHit } from "@/lib/queries"
 
 const fmt = (d: string | Date | null) =>
-  d ? new Date(d).toLocaleDateString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : ""
+  d ? new Date(d).toLocaleDateString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : ""
 
 const convValue = (g: SearchGroup) => `conv-${g.session_id}`
 const hitValue = (g: SearchGroup, h: SearchHit, i: number) => `hit-${g.session_id}-${h.event_id}-${i}`

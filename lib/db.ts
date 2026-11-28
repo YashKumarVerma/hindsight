@@ -1,9 +1,10 @@
 import { Pool } from "pg"
 import { connection } from "next/server"
+import { DATABASE_URL } from "./db-url"
 
 const g = globalThis as unknown as { pool?: Pool }
 const pool = (g.pool ??= new Pool({
-  connectionString: process.env.DATABASE_URL ?? "postgres://postgres:postgres@127.0.0.1:5432/claude_history",
+  connectionString: DATABASE_URL,
   max: 10,
 }))
 

@@ -11,12 +11,12 @@ import { cn } from "@/lib/utils"
 
 type Props = Awaited<ReturnType<typeof import("@/lib/queries").getAnalysisDashboard>>
 
-const n = (v: number | null | undefined) => (v == null ? "—" : Math.round(v).toLocaleString("en-IN"))
+const n = (v: number | null | undefined) => (v == null ? "—" : Math.round(v).toLocaleString())
 const compact = (v: number | null | undefined) =>
-  v == null ? "—" : v >= 1e7 ? `${(v / 1e7).toFixed(2)} Cr` : v >= 1e5 ? `${(v / 1e5).toFixed(1)} L` : Math.round(v).toLocaleString("en-IN")
+  v == null ? "—" : v >= 1e5 ? v.toLocaleString(undefined, { notation: "compact", maximumFractionDigits: 1 }) : Math.round(v).toLocaleString()
 const usd = (v: number | null | undefined, digits = 2) => (v == null ? "—" : `$${v.toFixed(digits)}`)
 const secs = (s: number | null | undefined) => (s == null ? "—" : s < 60 ? `${s.toFixed(0)} s` : `${Math.floor(s / 60)} m ${Math.round(s % 60)} s`)
-const fmt = (d: Date | string | null) => (d ? new Date(d).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "—")
+const fmt = (d: Date | string | null) => (d ? new Date(d).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "—")
 const statusVariant = (s: string) => (s === "success" || s === "stopped" ? "secondary" : s === "running" ? "outline" : "destructive") as "secondary" | "outline" | "destructive"
 
 function Tile({ label, value, sub }: { label: string; value: string; sub?: string }) {
@@ -170,7 +170,7 @@ export function AnalysisDashboard({ totals, daily, runs, calls, priciest, estima
             <div className="space-y-2">
               {daily.map((d) => (
                 <div key={d.day} className="grid grid-cols-[5.5rem_1fr_auto] items-center gap-3 text-sm">
-                  <span className="text-muted-foreground tabular-nums">{new Date(`${d.day}T00:00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}</span>
+                  <span className="text-muted-foreground tabular-nums">{new Date(`${d.day}T00:00:00`).toLocaleDateString(undefined, { day: "numeric", month: "short" })}</span>
                   <div className="h-2 rounded-full bg-muted"><div className="h-2 rounded-full bg-primary" style={{ width: `${(d.cost_usd / maxDay) * 100}%` }} /></div>
                   <span className="tabular-nums">{usd(d.cost_usd)} <span className="text-xs text-muted-foreground">· {d.calls} calls · {compact(d.tokens)} tok</span></span>
                 </div>

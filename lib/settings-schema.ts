@@ -24,7 +24,7 @@ export const DEFAULTS: Settings = {
   model: "claude-opus-5-5",
   concurrency: 2,
   autoSyncMinutes: 5,
-  nightly: { enabled: true, time: "02:00" },
+  nightly: { enabled: false, time: "02:00" },
 }
 
 const pct = (v: unknown, fallback: number) => (typeof v === "number" && Number.isFinite(v) ? Math.min(100, Math.max(5, Math.round(v))) : fallback)
@@ -48,7 +48,7 @@ export function normalise(raw: unknown): Settings {
 
 // The earliest upcoming window reset a batch must stop before, from the newest usage reading.
 export function resetDeadline(s: Settings, fiveResets: Date | string | null, sevenResets: Date | string | null, now = Date.now()): { at: Date; reason: string } | null {
-  const clock = (d: Date) => d.toLocaleString("en-IN", { weekday: "short", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Kolkata" })
+  const clock = (d: Date) => d.toLocaleString(undefined, { weekday: "short", hour: "2-digit", minute: "2-digit" })
   const options = [
     s.stopBeforeReset && fiveResets ? { at: new Date(fiveResets), what: "5-hour" } : null,
     s.stopBeforeWeeklyReset && sevenResets ? { at: new Date(sevenResets), what: "weekly" } : null,

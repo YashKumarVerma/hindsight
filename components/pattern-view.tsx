@@ -13,7 +13,7 @@ type Run = { run_id: number; status: string; error: string | null }
 type Live = { status: string; error: string | null; started_at: string; streamed: number; thinking: number }
 
 const KIND = { script: "script", skill: "skill", skill_with_script: "skill + script" } as Record<string, string>
-const when = (d: Date | string | null) => (d ? new Date(d).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "")
+const when = (d: Date | string | null) => (d ? new Date(d).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "")
 
 function CopyButton({ text }: { text: string }) {
   const [done, setDone] = useState(false)
@@ -118,7 +118,7 @@ function Timeline({ calls }: { calls: Call[] }) {
   const times = calls.map(ts).filter(Boolean)
   if (times.length < 2) return null
   const lo = Math.min(...times), hi = Math.max(...times), span = Math.max(1, hi - lo)
-  const day = (t: number) => new Date(t).toLocaleDateString("en-IN", { day: "numeric", month: "short" })
+  const day = (t: number) => new Date(t).toLocaleDateString(undefined, { day: "numeric", month: "short" })
   return (
     <div className="space-y-1">
       <div className="relative h-7 rounded-md bg-muted/50">

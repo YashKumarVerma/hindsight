@@ -4,11 +4,24 @@ A running gist of what we built, what we decided and why, and what's still open.
 
 ## Open
 
-- **Run Hindsight in production mode.** The dev server is about 8× slower on long conversations. Proposed: `next build` plus a launchd job running `next start` on 3100, rebuilt by the `ship` skill.
-- **Move `../db/` into this repo.** The schema, ingest and nightly-install scripts live in a sibling folder, so GitHub has none of the schema changes since the first push (apply columns, `rebuilt_base_md`, `auto` ingest trigger). A fresh clone can't create the database.
+- **Package it.** A CLI (`npx …`) that starts an embedded Postgres in `~/.hindsight`, ingests and serves, then a release tarball on GitHub Releases. The blockers below are done; this is the next step.
+- **Run Hindsight in production mode for yourself.** `npm run build && npm start` now works (standalone, 127.0.0.1:3100); the dev server is about 8× slower on long conversations. Nightly sync only runs while a server is up.
+- **Locale can mismatch on hydration** if the server's `LANG` differs from the browser's language (dates render in both). Fine when both come from the same machine; revisit if someone reports it.
 - **Conversation list is wider than a 1,440px screen.** Skills, tokens, cost and Analyse need a sideways scroll. Proposed: one-line skills with a "+N", and move duration and replies under the title.
 - **Old rebuild summaries talk in first person** ("I made all four edits…"). The prompt is fixed for new ones; regenerating the five existing ones costs about $0.74.
 - About 100 conversations are still unanalysed (estimate about $7.40). Only run on request.
+
+## 2026-11-29
+
+- **Ready to run on someone else's machine.** The release blockers from the packaging plan:
+  - `db/` moved into the repo (`schema.sql`, `ingest.sql`); a fresh clone can create everything.
+  - Ingest rewritten in Node (`scripts/ingest.ts`, `npm run ingest`) on the `pg` driver: no bash, `psql`, `find`/`stat`/`awk`, so Linux works. It creates the database if missing and applies the schema. Lines are sent one file per query and split in SQL (`string_to_array(…, E'\n')`), which is exact because JSON escapes newlines. Tested against the bash version: identical staged files and lines (289 files, 108,226 lines, same hashes); 55 s vs 47 s. The one-run lock is now a Postgres advisory lock, so a killed run no longer leaves a lock or blocks Sync forever.
+  - launchd gone. Nightly sync runs inside the server (`instrumentation.ts` → `lib/background.ts`, checked every minute; catches up on start if missed). Uninstalled the old agent and its copy in `~/.local/share/claude-history` here. Trade-off: no sync while Hindsight isn't running. Tested by moving the time to a minute ago: a `cron` run started within a minute.
+  - Localhost only: `dev` and `start` bind 127.0.0.1, and `proxy.ts` refuses other Host headers (DNS rebinding) and cross-site POSTs (CSRF that could spend usage). Checked: LAN IP refused, foreign Host 403, cross-site POST 403, same-site POST fine.
+  - Defaults: nightly sync off for new installs (saved settings keep theirs).
+  - Time zone from your conversations: transcripts store UTC only, so it's the most common offset printed after a clock time in your last 3,000 Bash results (`+05:30` beat `+00:00` 441 to 19 here), mapped to a zone (system zone if it agrees). Set as `process.env.TZ` at startup, inherited by the ingest and analyser; SQL day buckets take it as a parameter; an explicit `TZ` wins. `en-IN` and `Asia/Kolkata` removed from 21 files: dates and numbers use the system locale, and the analysis dashboard's Cr/L shorthand became compact notation. Checks in `scripts/check-timezone.ts`.
+  - `/demo` needed no change: every example is a query over your own database, no fixed ids.
+  - MIT `LICENSE`, `output: "standalone"` with `scripts/postbuild.mjs` copying in the scripts and SQL the server spawns (48 MB), `npm start` runs it on 127.0.0.1:3100, `shadcn` moved to devDependencies, `npm run check` for all checks, README first-run guide. Tested the production server: every page 200, and a Sync from it ran from the standalone copy.
 
 ## 2026-11-26
 

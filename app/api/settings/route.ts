@@ -1,5 +1,5 @@
 import { q } from "@/lib/db"
-import { applyNightly, getSettings, nightlyStatus, saveSettings } from "@/lib/settings"
+import { getSettings, saveSettings } from "@/lib/settings"
 import { normalise } from "@/lib/settings-schema"
 
 async function usage() {
@@ -10,20 +10,15 @@ async function usage() {
 }
 
 export async function GET() {
-  const [settings, nightly, current] = await Promise.all([getSettings(), nightlyStatus(), usage()])
-  return Response.json({ settings, nightly, usage: current })
+  const [settings, current] = await Promise.all([getSettings(), usage()])
+  return Response.json({ settings, usage: current })
 }
 
-// Saves the whole object; invalid fields fall back to defaults. Nightly changes are applied to launchd right away.
+// Saves the whole object; invalid fields fall back to defaults. The background scheduler reads it every minute.
 export async function PUT(req: Request) {
   const body = await req.json().catch(() => null)
   if (!body || typeof body !== "object") return Response.json({ error: "Send the settings as JSON." }, { status: 400 })
-  const before = await getSettings()
   const next = normalise(body)
   await saveSettings(next)
-  let nightlyMessage: string | null = null
-  if (before.nightly.enabled !== next.nightly.enabled || before.nightly.time !== next.nightly.time) {
-    nightlyMessage = await applyNightly(next.nightly).catch((e: Error) => `Saved, but launchd refused: ${e.message.slice(0, 200)}`)
-  }
-  return Response.json({ settings: next, nightly: await nightlyStatus(), nightlyMessage })
+  return Response.json({ settings: next })
 }

@@ -4,10 +4,12 @@ import { Badge } from "@/components/ui/badge"
 import { CalendarHeatmap, DailyChart, PunchCard } from "@/components/activity-charts"
 import { getActivity, getOverview } from "@/lib/queries"
 
-const n = (v: number | null) => Math.round(v ?? 0).toLocaleString("en-IN")
+const n = (v: number | null) => Math.round(v ?? 0).toLocaleString()
 const compact = (v: number) => Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 }).format(v)
 const pct = (v: number) => `${Math.round(v * 100)}%`
-const date = (d: string) => new Date(`${d}T00:00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short" })
+const zoneName = (tz: string) =>
+  new Intl.DateTimeFormat(undefined, { timeZone: tz, timeZoneName: "long" }).formatToParts().find((p) => p.type === "timeZoneName")?.value ?? tz
+const date = (d: string) => new Date(`${d}T00:00:00`).toLocaleDateString(undefined, { day: "numeric", month: "short" })
 const hour = (h: number) => `${h % 12 || 12} ${h < 12 ? "am" : "pm"}`
 const DOW = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
 
@@ -101,7 +103,7 @@ export default async function Home() {
         <h1 className="text-sm font-medium">Dashboard</h1>
         {o.last_ingest && (
           <span className="ml-auto text-xs text-muted-foreground">
-            Last ingest {new Date(o.last_ingest).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })}
+            Last ingest {new Date(o.last_ingest).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}
           </span>
         )}
       </header>
@@ -109,7 +111,7 @@ export default async function Home() {
         <div>
           <h2 className="text-2xl font-semibold tracking-tight">Your Claude Code conversations</h2>
           <p className="mt-1 text-sm text-muted-foreground">
-            {days.length ? `${date(days[0].day)} to ${date(days[days.length - 1].day)}, in ${a.tz.replace("Calcutta", "Kolkata")} time.` : "No conversations yet."}
+            {days.length ? `${date(days[0].day)} to ${date(days[days.length - 1].day)}, in ${zoneName(a.tz)}.` : "No conversations yet."}
           </p>
         </div>
 

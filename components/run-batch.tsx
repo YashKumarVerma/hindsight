@@ -13,7 +13,7 @@ type SortKey = "started" | "took" | "prompt" | "input" | "output" | "cost" | "fi
 type Filter = "all" | "running" | "success" | "failed"
 
 const t = (d: string | Date | null) => (d ? new Date(d).getTime() : 0)
-const n = (v: number | null | undefined) => (v == null ? "—" : Math.round(v).toLocaleString("en-IN"))
+const n = (v: number | null | undefined) => (v == null ? "—" : Math.round(v).toLocaleString())
 const k = (v: number | null | undefined) => (v == null ? "—" : v < 1000 ? String(v) : `${(v / 1000).toFixed(v < 10_000 ? 1 : 0)}k`)
 const usd = (v: number | null | undefined, d = 2) => (v == null ? "—" : `$${v.toFixed(d)}`)
 const dur = (ms: number) => {
@@ -22,7 +22,7 @@ const dur = (ms: number) => {
   if (s < 3600) return `${Math.floor(s / 60)} m ${s % 60} s`
   return `${Math.floor(s / 3600)} h ${Math.floor((s % 3600) / 60)} m`
 }
-const clock = (d: string | Date) => new Date(d).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", second: "2-digit" })
+const clock = (d: string | Date) => new Date(d).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit", second: "2-digit" })
 
 const tookMs = (c: Call, now: number) => (c.finished_at ? t(c.finished_at) - t(c.started_at) : now - t(c.started_at))
 const label = (c: Call) => (c.kind === "synthesis" ? "Synthesis across all analysed conversations" : c.kind === "rebuild" ? "Rebuilding a skill diff" : c.kind === "tool" ? "Designing a tool" : c.title ?? c.session_id?.slice(0, 8) ?? "—")

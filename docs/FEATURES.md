@@ -19,7 +19,9 @@ Your Claude Code history in Postgres, browsable and searchable, plus a "meta Cla
 |---|---|---|---|
 | Full-history ingest | Reads every `~/.claude/projects/**/*.jsonl` into a normalised schema: sessions, messages, tool calls, skill invocations, API responses, transcripts, PR links | Metabase or `psql` table list | 2026-11-24 |
 | Skill and slash-command detection | Skill tool calls plus the injected SKILL.md body, and `<command-name>` slash commands, become `skill_invocations` | Conversation list, Skills column | 2026-11-24 |
-| Nightly sync | launchd job at 02:00 | Sync history page | 2026-11-24 |
+| Nightly sync | Runs from inside Hindsight at the time set in Settings (off by default); if Hindsight was closed then, it runs on next start | Sync history page, `cron` runs | 2026-11-24, in-app 2026-11-29 |
+| Runs anywhere | One `npm run ingest` creates the database and schema and loads your history; `npm run build && npm start` serves a self-contained build on 127.0.0.1:3100. No launchd, `psql` or bash needed | README first run | 2026-11-29 |
+| Your time zone, from your conversations | Day buckets and every time shown use the zone your own commands printed (`date`, `git log`), so it's right even when the server runs in UTC; dates and numbers follow your system locale | Dashboard footer "in India Standard Time" | 2026-11-29 |
 | Near-realtime sync | While a tab is visible, syncs every 5 minutes | Sidebar footer "Synced 2 min ago · auto" · [demo](http://hindsight.localhost:3100/demo#auto-sync) | 2026-11-26 |
 | Sync history | Every run with trigger (manual, cron, ui, auto), duration and new events | `/runs` · [demo](http://hindsight.localhost:3100/demo#sync-history) | 2026-11-24 |
 
@@ -28,7 +30,9 @@ Your Claude Code history in Postgres, browsable and searchable, plus a "meta Cla
 | Re-running ingest | Natural keys per line, tool call and API message: no duplicates, safe to re-run any time | Click Sync now twice; second run shows ~0 new events · [demo](http://hindsight.localhost:3100/demo#rerun-no-dupes) |
 | Forked or resumed sessions copy earlier history | Fork detected by file birth time; copied lines flagged `is_inherited` and left out of counts and analysis | Conversations with the fork icon in the list · [demo](http://hindsight.localhost:3100/demo#forked) |
 | New enum values in future Claude Code versions | Enums extended on the fly (`claude.sync_enum`) instead of failing | `\dT+ claude.*` |
-| launchd can't read `~/Desktop` (macOS TCC) | Nightly job runs an installed copy in `~/.local/share/claude-history` | `db/install-nightly.sh` |
+| Sync killed mid-way (crash, out of memory) | The ingest lock is a Postgres advisory lock, released with the connection; the next run marks the stranded run failed, and a run stuck "running" stops blocking Sync after an hour | Kill an ingest, click Sync now |
+| Requests from another site or host name | Server binds 127.0.0.1; requests for any other Host (DNS rebinding) and cross-site API posts get 403 | `curl -H 'Host: x.example' localhost:3100` |
+| Fresh install defaults | Nightly sync off; nothing spends plan usage until you start an analysis | New database, `/settings` |
 | Several tabs open | Server only starts an auto sync if the last one began over 5 minutes ago, so N tabs mean one sync | Open two tabs, check `/runs` |
 | Sync clicked while one is running | Refused, shown as running | Click Sync now during a sync |
 
@@ -99,7 +103,7 @@ Your Claude Code history in Postgres, browsable and searchable, plus a "meta Cla
 | Cost and usage log | Tokens, cost, duration, prompt size per call; daily spend; estimate for what's left | `/analysis` · [demo](http://hindsight.localhost:3100/demo#costs) | 2026-11-25 |
 | Plan usage | Five-hour and weekly utilisation read from every call, with a forecast of when a window runs out | `/analysis` limits card · [demo](http://hindsight.localhost:3100/demo#costs) | 2026-11-25 |
 | Stop now / stop before the limit resets | A running batch or synthesis can be stopped now, or scheduled to stop just before the 5-hour window resets, so analysis uses only what is left of the current window. Insights can start a batch that way | Running run page, top bar · Insights checkbox | 2026-11-26 |
-| Settings page | Stop before the 5-hour or weekly window resets, usage limits (5-hour and weekly, as a share, with current usage shown), analysis model and parallelism, auto-sync interval, nightly sync time applied to launchd | `/settings` · [demo](http://hindsight.localhost:3100/demo#settings) | 2026-11-26 |
+| Settings page | Stop before the 5-hour or weekly window resets, usage limits (5-hour and weekly, as a share, with current usage shown), analysis model and parallelism, auto-sync interval, nightly sync time | `/settings` · [demo](http://hindsight.localhost:3100/demo#settings) | 2026-11-26 |
 
 | Edge case | Handling | How to see it |
 |---|---|---|
@@ -119,7 +123,6 @@ Your Claude Code history in Postgres, browsable and searchable, plus a "meta Cla
 | Usage limit reached mid-batch | No new conversations; running ones finish; run ends "stopped" with the window and limit in the reason | Set the 5-hour limit below current usage, start a batch |
 | Window resets mid-batch | With "stop before reset" on (5-hour, weekly or both), every batch adopts the earliest upcoming reset as its stop time, wherever it was started | Run page shows "Stops at …" |
 | Old usage reading | Trusted until its window resets (usage only rises within a window), ignored after | — |
-| Re-running install-nightly.sh | Keeps the time and on/off saved in Settings | — |
 | Invalid settings saved | Each field falls back to its default; concurrency clamps to 1–4 | — |
 | Bulk run past a usage limit | Picked conversations stop like any batch; queued tool designs are each re-checked and the rest marked stopped | Lower the 5-hour limit, design two tools |
 | Bulk ids from the page | Validated (UUIDs, pattern length) and passed as arguments, never through a shell | — |

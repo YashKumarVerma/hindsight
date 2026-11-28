@@ -7,11 +7,11 @@ description: Use after finishing any piece of work in Hindsight, to check it, re
 
 1. **Checks**, all must pass:
    ```bash
-   npx tsc --noEmit -p . && npx eslint app components lib scripts && node scripts/check-tool-signature.ts
+   npm run check
    ```
    UI changes also pass the `ui-check` skill.
 2. **Docs**: add a bullet under today's date in `docs/DEVLOG.md` (what changed, the decision and why, anything left open; move resolved items out of "Open"). Update `README.md` when a page, command or setting changes. Add a row to `docs/FEATURES.md` for every new feature or edge case handled (what it does, the screenshot to take, how to reproduce it); it feeds release notes and promo shots. If the row has a screen to show, add an entry to `lib/demo.ts` (a query that finds live examples) and a `[demo]` link to `/demo#<id>` in the row.
-3. **Schema**: if `../db/` changed, apply `../db/schema.sql` to the local database and run `../db/install-nightly.sh`. Say in the reply that GitHub doesn't get `../db/` until it moves into the repo.
+3. **Schema**: if `db/` changed, run `npm run ingest` so the local database has it. Layout, proxy or instrumentation changes also need `npm run build` to pass.
 4. **Scan the diff** before committing; this is a public, personal repo:
    ```bash
    git add -A && git diff --cached | grep -niE "secret|api[_-]?key|token=|password=|BEGIN .*PRIVATE"

@@ -6,9 +6,9 @@ import { cn } from "@/lib/utils"
 
 const LEVEL = ["bg-muted", "bg-[var(--viz-1)]", "bg-[var(--viz-2)]", "bg-[var(--viz-3)]", "bg-[var(--viz-4)]"]
 const DOW = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
-const n = (v: number) => Math.round(v).toLocaleString("en-IN")
+const n = (v: number) => Math.round(v).toLocaleString()
 const compact = (v: number) => Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 }).format(v)
-const dayLabel = (d: string) => new Date(`${d}T00:00:00`).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", year: "numeric" })
+const dayLabel = (d: string) => new Date(`${d}T00:00:00`).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short", year: "numeric" })
 const hourLabel = (h: number) => `${h % 12 || 12} ${h < 12 ? "am" : "pm"}`
 
 // Quartiles of the non-zero values, so one huge day doesn't wash everything else out.
@@ -45,7 +45,7 @@ export function CalendarHeatmap({ daily }: { daily: DayRow[] }) {
     const months: { col: number; label: string }[] = []
     weeks.forEach((w, col) => {
       const d = w.find((c) => c && c.day.endsWith("-01")) ?? (col === 0 ? w.find(Boolean) : null)
-      if (d) months.push({ col, label: new Date(`${d.day}T00:00:00`).toLocaleDateString("en-IN", { month: "short" }) })
+      if (d) months.push({ col, label: new Date(`${d.day}T00:00:00`).toLocaleDateString(undefined, { month: "short" }) })
     })
     return { weeks, months, level: levels(daily.map((d) => d.prompts)) }
   }, [daily])
@@ -153,7 +153,7 @@ export function DailyChart({ daily }: { daily: DayRow[] }) {
           <div className="relative mt-1 h-4 text-[10px] text-muted-foreground">
             {ticks.map(({ d, i }) => (
               <span key={d.day} className="absolute -translate-x-1/2" style={{ left: `${((i + 0.5) / daily.length) * 100}%` }}>
-                {new Date(`${d.day}T00:00:00`).toLocaleDateString("en-IN", { month: "short" })}
+                {new Date(`${d.day}T00:00:00`).toLocaleDateString(undefined, { month: "short" })}
               </span>
             ))}
           </div>

@@ -11,7 +11,7 @@ function Pre({ label, text, total }: { label: string; text: string; total: numbe
       <pre className="max-h-96 overflow-auto rounded-md border bg-muted/40 p-2.5 font-mono text-xs leading-5 whitespace-pre-wrap break-all">
         {text}
         {total != null && total > text.length && (
-          <span className="text-muted-foreground">{`\n… truncated, ${total.toLocaleString("en-IN")} chars total`}</span>
+          <span className="text-muted-foreground">{`\n… truncated, ${total.toLocaleString()} chars total`}</span>
         )}
       </pre>
     </div>

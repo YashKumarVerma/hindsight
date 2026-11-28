@@ -11,6 +11,7 @@ import { readFileSync, readdirSync, existsSync } from "node:fs"
 import { homedir } from "node:os"
 import path from "node:path"
 import pg from "pg"
+import { DATABASE_URL } from "../lib/db-url.ts"
 import { bashSignature, sampleForTool } from "../lib/tool-signature.ts"
 import { normalise, resetDeadline, usageStopReason, type Settings } from "../lib/settings-schema.ts"
 
@@ -21,7 +22,7 @@ const CLAUDE = process.env.CLAUDE_BIN ?? path.join(homedir(), ".local/bin/claude
 const MAX_TRANSCRIPT_CHARS = 250_000
 const LOCK_KEY = 74_210_031 // pg advisory lock: one analyser at a time
 
-const db = new pg.Pool({ connectionString: process.env.DATABASE_URL ?? "postgres://postgres:postgres@127.0.0.1:5432/claude_history", max: 6 })
+const db = new pg.Pool({ connectionString: DATABASE_URL, max: 6 })
 const q = async <T = Record<string, unknown>>(sql: string, params: unknown[] = []) => (await db.query(sql, params)).rows as T[]
 
 // ---------------------------------------------------------------- claude -p
@@ -748,7 +749,7 @@ async function main() {
   if (cmd === "limits") {
     const { rateLimit, cost } = await probeRateLimits()
     for (const [name, v] of Object.entries(rateLimit.unifiedWindows ?? {})) {
-      console.log(`${name}: ${Math.round((v.utilization ?? 0) * 100)}% used, resets ${v.resetsAt ? new Date(v.resetsAt * 1000).toLocaleString("en-IN") : "?"} (${v.status})`)
+      console.log(`${name}: ${Math.round((v.utilization ?? 0) * 100)}% used, resets ${v.resetsAt ? new Date(v.resetsAt * 1000).toLocaleString() : "?"} (${v.status})`)
     }
     console.log(`probe cost $${cost.toFixed(4)}`)
     await db.end()
@@ -856,7 +857,7 @@ async function main() {
   if (stopAtFlag && !Number.isNaN(Date.parse(stopAtFlag))) {
     const at = new Date(stopAtFlag)
     await q(`UPDATE claude.analysis_runs SET stop_at = $2, stop_reason = $3 WHERE run_id = $1`,
-      [runId, at, `Stopped before the 5-hour usage limit reset at ${at.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })}.`])
+      [runId, at, `Stopped before the 5-hour usage limit reset at ${at.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })}.`])
   }
   // Usage limits guard batches; a single conversation you asked for runs regardless.
   const watch = watchStop(runId, !flag("session"))

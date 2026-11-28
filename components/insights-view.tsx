@@ -32,7 +32,7 @@ const KIND_LABEL: Record<string, string> = {
   outdated_instruction: "Outdated instruction",
   other: "Other",
 }
-const fmt = (d: Date | string | null) => (d ? new Date(d).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "")
+const fmt = (d: Date | string | null) => (d ? new Date(d).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "")
 
 function ConfidenceBadge({ level }: { level: string }) {
   return <Badge variant={level === "high" ? "default" : level === "medium" ? "secondary" : "outline"}>{level} confidence</Badge>

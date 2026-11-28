@@ -8,7 +8,6 @@ import { AUTO_SYNC_CHOICES, MODELS, type Settings } from "@/lib/settings-schema"
 import { cn } from "@/lib/utils"
 
 type Usage = { five: number | null; five_resets: string | null; seven: number | null; seven_resets: string | null; at: string } | null
-type Nightly = { installed: boolean; loaded: boolean; time: string | null }
 
 const MODEL_INFO: Record<string, { label: string; note: string }> = {
   "claude-opus-5-5": { label: "Opus 5.5", note: "Best findings, highest cost" },
@@ -16,7 +15,7 @@ const MODEL_INFO: Record<string, { label: string; note: string }> = {
   "claude-haiku-5-5": { label: "Haiku 5.5", note: "Cheapest, shallower findings" },
 }
 const when = (d: string | null, withDay = false) =>
-  d ? new Date(d).toLocaleString("en-IN", withDay ? { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" } : { hour: "2-digit", minute: "2-digit" }) : "—"
+  d ? new Date(d).toLocaleString(undefined, withDay ? { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" } : { hour: "2-digit", minute: "2-digit" }) : "—"
 
 function Switch({ on, onChange, label }: { on: boolean; onChange: (v: boolean) => void; label: string }) {
   return (
@@ -92,11 +91,10 @@ function LimitBar({ used, limit, enabled, onLimit }: { used: number | null; limi
   )
 }
 
-export function SettingsView({ initial, nightly: initialNightly, usage }: { initial: Settings; nightly: Nightly; usage: Usage }) {
+export function SettingsView({ initial, lastNightly, usage }: { initial: Settings; lastNightly: string | null; usage: Usage }) {
   const router = useRouter()
   const [saved, setSaved] = useState(initial)
   const [s, setS] = useState(initial)
-  const [nightly, setNightly] = useState(initialNightly)
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null)
   const dirty = JSON.stringify(s) !== JSON.stringify(saved)
@@ -110,12 +108,9 @@ export function SettingsView({ initial, nightly: initialNightly, usage }: { init
     if (!r.ok) return setMessage({ ok: false, text: body.error ?? "Could not save." })
     setSaved(body.settings)
     setS(body.settings)
-    setNightly(body.nightly)
-    setMessage({ ok: !String(body.nightlyMessage ?? "").startsWith("Saved, but"), text: body.nightlyMessage ? `Saved. ${body.nightlyMessage}` : "Saved." })
+    setMessage({ ok: true, text: "Saved." })
     router.refresh()
   }
-
-  const drift = nightly.installed && s.nightly.enabled && saved.nightly.enabled && (!nightly.loaded || (nightly.time && nightly.time !== saved.nightly.time))
 
   return (
     <div className="mx-auto w-full max-w-3xl space-y-6 px-4 py-6 pb-28 sm:px-6">
@@ -150,7 +145,7 @@ export function SettingsView({ initial, nightly: initialNightly, usage }: { init
         <Row title="While Hindsight is open" hint="Any open tab triggers it; several tabs still mean one sync.">
           <Segmented value={s.autoSyncMinutes} options={AUTO_SYNC_CHOICES} onChange={(v) => set("autoSyncMinutes", v)} render={(v) => (v ? `${v} min` : "Off")} />
         </Row>
-        <Row title="Nightly sync" hint={nightly.installed ? "A launchd job; runs on wake if the Mac was asleep at that time." : "The launchd job isn't installed. Run db/install-nightly.sh once; it will use the time saved here."}
+        <Row title="Nightly sync" hint="Runs while Hindsight is running. If it was closed at that time, the sync runs when Hindsight next starts."
           control={<Switch label="Nightly sync" on={s.nightly.enabled} onChange={(v) => set("nightly", { ...s.nightly, enabled: v })} />}>
           <div className={cn("flex flex-wrap items-center gap-3", !s.nightly.enabled && "opacity-40")}>
             <label className="flex items-center gap-2 text-sm">
@@ -159,10 +154,9 @@ export function SettingsView({ initial, nightly: initialNightly, usage }: { init
                 className="rounded-md border bg-background px-2 py-1 text-sm tabular-nums" />
             </label>
             <span className="text-xs text-muted-foreground">
-              {!nightly.installed ? "Not installed" : nightly.loaded ? `launchd runs it at ${nightly.time ?? "?"}` : "launchd job not loaded"}
+              {lastNightly ? `Last nightly sync ${when(lastNightly, true)}` : "No nightly sync yet"}
             </span>
           </div>
-          {drift && <p className="text-xs text-destructive">launchd doesn&apos;t match the saved time. Save again to re-apply it.</p>}
         </Row>
       </Card>
 

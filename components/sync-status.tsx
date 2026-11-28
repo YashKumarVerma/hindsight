@@ -104,7 +104,7 @@ export function SyncStatus() {
             {running && latest?.status === "running"
               ? `Started ${ago(latest.started_at)} · ${latest.source}`
               : lastDone?.status === "success"
-                ? `${(lastDone.events_inserted ?? 0).toLocaleString("en-IN")} new events · ${lastDone.source}`
+                ? `${(lastDone.events_inserted ?? 0).toLocaleString()} new events · ${lastDone.source}`
                 : lastDone?.error
                   ? <span className="line-clamp-2 text-destructive">{lastDone.error}</span>
                   : null}

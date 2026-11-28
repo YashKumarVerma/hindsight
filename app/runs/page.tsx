@@ -2,8 +2,8 @@ import { Badge } from "@/components/ui/badge"
 import { SidebarTrigger } from "@/components/ui/sidebar"
 import { listRuns } from "@/lib/queries"
 
-const fmt = (d: Date | null) => (d ? d.toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", second: "2-digit" }) : "—")
-const num = (n: number | null) => (n == null ? "—" : n.toLocaleString("en-IN"))
+const fmt = (d: Date | null) => (d ? d.toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", second: "2-digit" }) : "—")
+const num = (n: number | null) => (n == null ? "—" : n.toLocaleString())
 const statusVariant = { success: "secondary", running: "outline", failed: "destructive", interrupted: "destructive" } as const
 
 export default async function RunsPage() {
@@ -16,8 +16,8 @@ export default async function RunsPage() {
       </header>
       <div className="mx-auto w-full max-w-5xl space-y-4 px-4 py-6">
         <p className="text-sm text-muted-foreground">
-          Every ingest of <code className="font-mono">~/.claude/projects</code>. The nightly launchd job runs at 02:00 (or on wake if the Mac was asleep).
-          Logs: <code className="font-mono">~/Library/Logs/claude-history-ingest.log</code>.
+          Every ingest of <code className="font-mono">~/.claude/projects</code>. The nightly sync time is set in Settings.
+          A failed run shows its error below.
         </p>
         <div className="overflow-x-auto rounded-xl border">
           <table className="w-full text-sm">

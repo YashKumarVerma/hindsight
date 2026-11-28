@@ -10,7 +10,7 @@ import { isUuid } from "@/lib/db"
 import { getSession, getSessionInsight, getTimeline, getTranscripts, type Row } from "@/lib/queries"
 
 const fmtDate = (d: Date | null) =>
-  d ? d.toLocaleString("en-IN", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "—"
+  d ? d.toLocaleString(undefined, { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "—"
 
 function fmtDuration(a: Date | null, b: Date | null) {
   if (!a || !b) return null
@@ -60,9 +60,9 @@ export default async function SessionPage(props: PageProps<"/s/[id]">) {
           <div className="flex flex-wrap gap-1.5">
             {(session.models ?? []).map((m) => <Badge key={m} variant="secondary">{m}</Badge>)}
             <Badge variant="outline">{session.human_messages} prompts</Badge>
-            <Badge variant="outline">{session.tool_calls.toLocaleString("en-IN")} tool calls</Badge>
+            <Badge variant="outline">{session.tool_calls.toLocaleString()} tool calls</Badge>
             {session.subagents > 0 && <Badge variant="outline">{session.subagents} subagents</Badge>}
-            {session.output_tokens != null && <Badge variant="outline">{Math.round(session.output_tokens).toLocaleString("en-IN")} output tokens</Badge>}
+            {session.output_tokens != null && <Badge variant="outline">{Math.round(session.output_tokens).toLocaleString()} output tokens</Badge>}
             {session.cost_usd != null && <Badge variant="outline">${session.cost_usd.toFixed(2)} (USD, as recorded)</Badge>}
           </div>
           {session.forked_from && (

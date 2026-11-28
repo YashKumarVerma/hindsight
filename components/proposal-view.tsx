@@ -13,7 +13,7 @@ import type { ProposalDetail } from "@/lib/queries"
 import { cn } from "@/lib/utils"
 
 const home = (p: string) => p.replace(/^\/Users\/[^/]+/, "~")
-const fmt = (d: Date | string | null) => (d ? new Date(d).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "")
+const fmt = (d: Date | string | null) => (d ? new Date(d).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "")
 const STATUS_TONE: Record<string, string> = {
   open: "border-sky-600/40 text-sky-700 dark:text-sky-400",
   accepted: "border-amber-600/40 text-amber-700 dark:text-amber-400",

@@ -8,7 +8,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import { SkillDiff } from "@/components/skill-diff"
 import type { Proposal } from "@/lib/queries"
 
-const fmt = (d: Date | string | null) => (d ? new Date(d).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "")
+const fmt = (d: Date | string | null) => (d ? new Date(d).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "")
 const home = (p: string) => p.replace(/^\/Users\/[^/]+/, "~")
 
 function ApplyCard({ p, onChange }: { p: Proposal; onChange: () => void }) {

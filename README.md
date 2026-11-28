@@ -19,7 +19,7 @@ Claude Code keeps every session as a JSONL transcript under `~/.claude/projects`
 | Insights › Apply changes | Accepted proposals become real `SKILL.md` edits: Rebuild merges the change into the current file with one Claude call, you review the diff, Apply writes it, Undo restores the previous file. |
 | Analysis runs | Every analysis call with tokens, cost and duration, a cost estimate for what's left, and your Claude plan usage with a forecast of when the 5-hour and weekly windows run out. |
 | Sync history | Past ingest runs, with a Sync now button. While Hindsight is open in a tab it also syncs every 5 minutes (labelled `auto`). |
-| Settings (`/settings`, `:settings`) | Stop batch analysis past a share of the 5-hour or weekly usage window, stop before the 5-hour reset by default, analysis model and parallelism, auto-sync interval, nightly sync time (applied to launchd). |
+| Settings (`/settings`, `:settings`) | Stop batch analysis past a share of the 5-hour or weekly usage window, stop before the 5-hour reset by default, analysis model and parallelism, auto-sync interval, nightly sync time. |
 | Tools (`/tools`, `:tools`) | Tool usage across your history: Bash grouped into patterns, recurring failures, and a ranked list of repeated work worth turning into a script, skill or MCP tool. |
 | Demo (`/demo`, `:demo`) | Every feature and edge case from `docs/FEATURES.md` with live examples from your own history, for demos and screenshots. |
 | Dashboard | A calendar heatmap of every day you used Claude Code, daily activity with a metric switch (prompts, tool calls, output tokens, cost, lines changed), a weekday × hour punch card, highlights (busiest day, longest streak, peak hour, night and weekend share, cache hit rate), and projects, models, tools and skills. |
@@ -28,20 +28,28 @@ Light and dark mode follow the OS until you pick one with the toggle next to the
 
 ## Requirements
 
-- Node 23.6+ (runs the `.ts` analyser natively)
-- Postgres 15+ with the `claude_history` database and `claude` schema
-- Claude Code, logged in. The analyser calls `claude -p` on your existing login; no API key needed.
+- macOS or Linux, Node 23.6+ (runs the `.ts` scripts natively)
+- Postgres 15+ you can create a database in. The default URL is `postgres://postgres:postgres@127.0.0.1:5432/claude_history`; set `DATABASE_URL` for anything else.
+- Claude Code, logged in, for analysis only. The analyser calls `claude -p` on your existing login; no API key needed.
 
-The schema (`schema.sql`) and the ingest scripts (`ingest.sh`, `ingest.sql`, `install-nightly.sh`) live in a sibling `db/` folder that is not in this repo yet. The Sync now button runs the installed copy at `~/.local/share/claude-history/ingest.sh`, falling back to `../db/ingest.sh`.
-
-## Run it
+## First run
 
 ```bash
+# 1. Postgres, if you don't have one
+docker run -d --name hindsight-db -p 127.0.0.1:5432:5432 -e POSTGRES_PASSWORD=postgres -v hindsight-db:/var/lib/postgresql/data postgres:17
+
+# 2. Install, load your history, start
 npm install
-npm run dev -- -p 3100
+npm run ingest        # creates the database and schema, then copies ~/.claude/projects (the first run takes a few minutes)
+npm run build && npm start
 ```
 
-Open http://hindsight.localhost:3100. Chrome, Firefox and Edge resolve `*.localhost` to your machine without a hosts entry.
+Open http://localhost:3100 (or `hindsight.localhost:3100`; browsers resolve `*.localhost` to your machine). `npm run dev` runs the dev server on the same port.
+
+- **Private by design.** The server listens on 127.0.0.1 only, refuses requests addressed to any other host name, and refuses API calls from other sites. Your transcripts never leave your machine, except the conversations you choose to analyse, which go to Claude through your own `claude` login.
+- **Nothing spends usage until you ask.** Syncing is free. Analysis runs only when you start it, and nightly sync is off until you turn it on in Settings.
+- **Syncing.** Every 5 minutes while a tab is open, and nightly at the time set in Settings while Hindsight runs. If Hindsight was closed at that time, the nightly sync runs when it next starts.
+- **Times** are shown in your time zone, read from timestamps your own commands printed in your conversations (`date`, `git log`); with none, the system zone. Set `TZ` to override.
 
 Behind a TLS-intercepting proxy (Zscaler and the like), export the proxy's CA first: `NODE_EXTRA_CA_CERTS=/path/to/ca.pem`.
 
@@ -49,10 +57,17 @@ Behind a TLS-intercepting proxy (Zscaler and the like), export the proxy's CA fi
 
 | Variable | Default | Used for |
 |----------|---------|----------|
-| `DATABASE_URL` | `postgres://postgres:postgres@127.0.0.1:5432/claude_history` | Everything |
+| `DATABASE_URL` | `postgres://postgres:postgres@127.0.0.1:5432/claude_history` | Everything; the ingest creates the database if it's missing |
+| `PORT` | `3100` | `npm start` |
+| `TZ` | read from your conversations | Day buckets and every time shown |
+| `SRC` | `~/.claude/projects` | Where `npm run ingest` reads transcripts |
 | `ANALYSIS_MODEL` | `claude-opus-5-5` | The analyser |
 | `LIMITS_PROBE_MODEL` | same as `ANALYSIS_MODEL` | The one-call plan usage check |
 | `CLAUDE_BIN` | `~/.local/bin/claude` | Path to the Claude Code CLI |
+
+## Ingest
+
+`npm run ingest` (or Sync now in the app) reads every transcript into staging tables, then `db/ingest.sql` upserts them. Re-running is safe: only changed conversations are rebuilt. `FULL=1 npm run ingest` rebuilds every conversation's derived rows. The schema is `db/schema.sql`, applied on every ingest; it only ever adds.
 
 ## Analyser
 
@@ -76,4 +91,8 @@ Analysis spends your Claude plan's usage. The Analysis runs page shows the estim
 
 ## Stack
 
-Next.js 16 (App Router, Cache Components), shadcn/ui on Base UI, Tailwind 4, `pg`.
+Next.js 16 (App Router, Cache Components, standalone output), shadcn/ui on Base UI, Tailwind 4, `pg`. `npm run check` runs the type check, lint and the script checks.
+
+## License
+
+MIT

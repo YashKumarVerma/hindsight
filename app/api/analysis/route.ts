@@ -36,7 +36,7 @@ export async function POST(req: Request) {
       const w = await getFiveHourReset()
       if (!w) return Response.json({ error: "No current usage window known. Check plan usage on the Analysis page first." }, { status: 409 })
       at = new Date(w.resets_at)
-      reason = `Stopped before the 5-hour usage limit reset at ${at.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Kolkata" })}.`
+      reason = `Stopped before the 5-hour usage limit reset at ${at.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })}.`
     } else {
       at = new Date()
       reason = "Stopped from the UI."
@@ -74,11 +74,12 @@ export async function POST(req: Request) {
     const exists = await q(`SELECT 1 FROM claude.sessions WHERE session_id = $1`, [session_id])
     if (!exists.length) return Response.json({ error: "Conversation not found." }, { status: 404 })
     const [{ run_id }] = await q<{ run_id: number }>(`INSERT INTO claude.analysis_runs (kind, model) VALUES ('session', $1) RETURNING run_id::int`, [MODEL])
-    run(`node "${script}" sessions --session ${session_id} --run ${run_id}`)
+    spawnAnalyser(["sessions", "--session", session_id, "--run", String(run_id)])
     return Response.json({ run_id }, { status: 202 })
   }
 
   // Reset stops and usage limits from Settings are applied by the analyser to every batch.
-  run(action === "all" ? `node "${script}" sessions && node "${script}" synthesize` : `node "${script}" ${action}`)
+  const node = `"${process.execPath}" "${script}"`
+  run(action === "all" ? `${node} sessions && ${node} synthesize` : `${node} ${action}`)
   return Response.json({ started: action }, { status: 202 })
 }

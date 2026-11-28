@@ -13,7 +13,7 @@ import { cn } from "@/lib/utils"
 
 type StepState = "done" | "active" | "pending" | "failed"
 
-const n = (v: number | null | undefined) => (v == null ? "—" : Math.round(v).toLocaleString("en-IN"))
+const n = (v: number | null | undefined) => (v == null ? "—" : Math.round(v).toLocaleString())
 const secs = (ms: number) => (ms < 60_000 ? `${Math.max(0, Math.round(ms / 1000))} s` : `${Math.floor(ms / 60_000)} m ${Math.round((ms % 60_000) / 1000)} s`)
 const t = (d: string | Date | null) => (d ? new Date(d).getTime() : 0)
 
@@ -94,7 +94,7 @@ export function RunLive({ initial }: { initial: RunDetail }) {
     else load()
   }
   const canStop = running && (d.run.kind === "session" || d.run.kind === "synthesis")
-  const clockOf = (x: string | Date) => new Date(x).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })
+  const clockOf = (x: string | Date) => new Date(x).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })
 
   async function rerun() {
     if (!d.session) return
@@ -117,7 +117,7 @@ export function RunLive({ initial }: { initial: RunDetail }) {
           </Badge>
         </div>
         <p className="text-sm text-muted-foreground">
-          Run #{d.run.run_id} · {d.run.model} · started {new Date(d.run.started_at).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", second: "2-digit" })}
+          Run #{d.run.run_id} · {d.run.model} · started {new Date(d.run.started_at).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", second: "2-digit" })}
           {d.run.finished_at && ` · took ${secs(t(d.run.finished_at) - t(d.run.started_at))}`}
           {d.run.cost_usd > 0 && ` · $${d.run.cost_usd.toFixed(3)} (USD, as Claude Code reports it)`}
         </p>

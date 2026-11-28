@@ -1,6 +1,6 @@
 // Headless check of Hindsight pages: console errors, horizontal overflow at phone width, and screenshots in both themes.
 //   node scripts/ui-check.mjs [--out DIR] [--base URL] /path [/path ...]
-// Needs the dev server running (npm run dev -- -p 3100) and Google Chrome installed.
+// Needs the dev server running (npm run dev) and Google Chrome installed.
 import { spawn } from "node:child_process"
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"

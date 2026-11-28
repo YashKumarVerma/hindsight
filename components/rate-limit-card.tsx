@@ -19,7 +19,7 @@ function ago(d: Date | string, now: number) {
   return m < 1 ? "just now" : m < 60 ? `${m} min ago` : `${Math.floor(m / 60)} h ${m % 60} min ago`
 }
 const clock = (d: Date | string | number) =>
-  new Date(d).toLocaleString("en-IN", { weekday: "short", hour: "2-digit", minute: "2-digit" })
+  new Date(d).toLocaleString(undefined, { weekday: "short", hour: "2-digit", minute: "2-digit" })
 
 function WindowRow({ w, now }: { w: LimitWindow; now: number }) {
   const pct = Math.round(w.utilization * 100)

@@ -68,6 +68,12 @@ The built-in database is PGlite: real Postgres in WebAssembly, so every query is
 
 Settings › Database switches to your own Postgres: paste a connection string, Hindsight checks it, creates the tables and syncs into it. It's saved in `~/.hindsight/config.json`. The other database keeps its data, and "Use built-in" switches back.
 
+## Backups
+
+Settings › Backups saves a snapshot of everything (conversations, analysis, proposals, settings) to `~/.hindsight/backups` as gzipped JSON lines, with Download and Restore for each. A backup restores into either the built-in database or your own Postgres, so it's also how you move between them. Restore replaces all data in one transaction and saves the current data as a `before-restore-…` backup first; it refuses while a sync or analysis runs. From the terminal: `npm run backup`, `npm run restore -- <file name>`. To restore a file from another machine, copy it into `~/.hindsight/backups`.
+
+Here a backup is about 470 MB and takes 25 to 45 s; a restore about 20 s more. Restoring needs a superuser role (it turns off foreign-key checks while loading), which the built-in database and a local Postgres have.
+
 ## Ingest
 
 `npm run ingest` (or Sync now in the app) reads every transcript into staging tables, then `db/ingest.sql` upserts them. Re-running is safe: only changed conversations are rebuilt. `FULL=1 npm run ingest` rebuilds every conversation's derived rows. The schema is `db/schema.sql`, applied on every ingest; it only ever adds.

@@ -2,6 +2,7 @@ import { SettingsView } from "@/components/settings-view"
 import { SidebarTrigger } from "@/components/ui/sidebar"
 import { q } from "@/lib/db"
 import { getSettings } from "@/lib/settings"
+import { BACKUP_DIR, listBackups } from "@/lib/backups"
 import { configuredUrl, HOME } from "@/lib/local-db"
 
 // Never send the password to the page.
@@ -24,7 +25,7 @@ export default async function SettingsPage() {
       FROM claude.rate_limit_snapshots ORDER BY captured_at DESC LIMIT 1`),
   ])
   const url = configuredUrl()
-  const database = { url: url ? masked(url) : null, fromEnv: !!process.env.DATABASE_URL, home: HOME }
+  const database = { url: url ? masked(url) : null, fromEnv: !!process.env.DATABASE_URL, home: HOME, backupDir: BACKUP_DIR, backups: listBackups() }
   return (
     <div className="flex min-h-svh flex-col">
       <header className="flex items-center gap-2 border-b px-4 py-2.5">

@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation"
 import { useState } from "react"
-import { Check, CircleAlert, Clock, Cpu, Database, Gauge, Loader2, RefreshCw } from "lucide-react"
+import { Archive, Check, CircleAlert, Clock, Cpu, Database, Download, Gauge, Loader2, RefreshCw, RotateCcw } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { AUTO_SYNC_CHOICES, MODELS, type Settings } from "@/lib/settings-schema"
 import { cn } from "@/lib/utils"
@@ -91,7 +91,8 @@ function LimitBar({ used, limit, enabled, onLimit }: { used: number | null; limi
   )
 }
 
-type DatabaseInfo = { url: string | null; fromEnv: boolean; home: string }
+type Backup = { name: string; bytes: number; at: string }
+type DatabaseInfo = { url: string | null; fromEnv: boolean; home: string; backupDir: string; backups: Backup[] }
 
 function DatabaseCard({ database }: { database: DatabaseInfo }) {
   const router = useRouter()
@@ -127,6 +128,65 @@ function DatabaseCard({ database }: { database: DatabaseInfo }) {
           </form>
           {error && <p className="flex items-start gap-1.5 text-sm text-destructive"><CircleAlert className="mt-0.5 size-4 shrink-0" />{error}</p>}
         </Row>
+      )}
+    </Card>
+  )
+}
+
+const mb = (b: number) => `${(b / 1e6).toLocaleString(undefined, { maximumFractionDigits: b < 1e7 ? 1 : 0 })} MB`
+
+function BackupsCard({ dir, initial }: { dir: string; initial: Backup[] }) {
+  const router = useRouter()
+  const [backups, setBackups] = useState(initial)
+  const [busy, setBusy] = useState<string | null>(null) // "backup" or the name being restored
+  const [confirm, setConfirm] = useState<string | null>(null)
+  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null)
+
+  async function post(body: object, done: (r: { name?: string; log?: string }) => string) {
+    setBusy("name" in body ? String(body.name) : "backup")
+    setMessage(null)
+    setConfirm(null)
+    const r = await fetch("/api/backups", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })
+    const res = await r.json().catch(() => ({}))
+    setBusy(null)
+    if (res.backups) setBackups(res.backups)
+    if (!r.ok) return setMessage({ ok: false, text: res.error ?? "Failed." })
+    setMessage({ ok: true, text: done(res) })
+    router.refresh()
+  }
+
+  return (
+    <Card icon={Archive} title="Backups" description="A snapshot of everything: conversations, analysis, proposals and settings. Restores into the built-in database or your own Postgres.">
+      <Row title="Back up now" hint={<>Saved in <span className="font-mono text-xs">{dir}</span>. To restore a backup from elsewhere, copy it into that folder.</>}
+        control={<Button size="sm" disabled={!!busy} onClick={() => post({ action: "backup" }, (r) => `Saved ${r.name}.`)}>{busy === "backup" && <Loader2 className="size-3.5 animate-spin" />}{busy === "backup" ? "Backing up…" : "Back up"}</Button>}>
+        {message && <p className={cn("flex items-start gap-1.5 text-sm", message.ok ? "text-emerald-700 dark:text-emerald-400" : "text-destructive")}>
+          {message.ok ? <Check className="mt-0.5 size-4 shrink-0" /> : <CircleAlert className="mt-0.5 size-4 shrink-0" />}{message.text}</p>}
+      </Row>
+      {backups.length > 0 && (
+        <ul className="divide-y">
+          {backups.map((b) => (
+            <li key={b.name} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3">
+              <div className="min-w-0 flex-1">
+                <div className="truncate font-mono text-xs">{b.name}</div>
+                <div className="text-xs text-muted-foreground tabular-nums">{when(b.at, true)} · {mb(b.bytes)}</div>
+              </div>
+              {confirm === b.name ? (
+                <div className="flex items-center gap-2">
+                  <span className="text-xs text-muted-foreground">Replace all data? Current data is backed up first.</span>
+                  <Button variant="ghost" size="sm" onClick={() => setConfirm(null)}>Cancel</Button>
+                  <Button variant="destructive" size="sm" onClick={() => post({ action: "restore", name: b.name }, (r) => r.log?.split("\n").at(-1) ?? "Restored.")}>Restore</Button>
+                </div>
+              ) : (
+                <div className="flex items-center gap-2">
+                  <Button variant="outline" size="sm" nativeButton={false} render={<a href={`/api/backups?download=${encodeURIComponent(b.name)}`} download />}><Download className="size-3.5" />Download</Button>
+                  <Button variant="outline" size="sm" disabled={!!busy} onClick={() => setConfirm(b.name)}>
+                    {busy === b.name ? <Loader2 className="size-3.5 animate-spin" /> : <RotateCcw className="size-3.5" />}{busy === b.name ? "Restoring…" : "Restore"}
+                  </Button>
+                </div>
+              )}
+            </li>
+          ))}
+        </ul>
       )}
     </Card>
   )
@@ -202,6 +262,7 @@ export function SettingsView({ initial, lastNightly, usage, database }: { initia
       </Card>
 
       <DatabaseCard database={database} />
+      <BackupsCard dir={database.backupDir} initial={database.backups} />
 
       {(dirty || message) && (
         <div className="fixed inset-x-0 bottom-0 z-20 border-t bg-background/90 backdrop-blur md:left-[var(--sidebar-width)]">

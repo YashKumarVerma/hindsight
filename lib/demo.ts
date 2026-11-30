@@ -20,6 +20,7 @@ export const DEMO: DemoItem[] = [
     sql: `SELECT '/runs' AS href, 'Sync #' || run_id AS label, to_char(started_at, 'DD Mon HH24:MI') || ' · ' || events_inserted || ' new events' AS note
           FROM claude.ingest_runs WHERE source::text = 'auto' ORDER BY run_id DESC LIMIT 3` },
   { id: "database", area: "Ingest", kind: "feature", title: "Built-in database or your own Postgres", show: "Settings › Database: where the data lives, paste a connection string to switch", href: "/settings" },
+  { id: "backups", area: "Ingest", kind: "feature", title: "Backup and restore", show: "Settings › Backups: back up now, download or restore any backup", href: "/settings" },
   { id: "fast-sync", area: "Ingest", kind: "feature", title: "Routine sync reads only changed transcripts", show: "Recent syncs and how many lines each read",
     sql: `SELECT '/runs' AS href, 'Sync #' || run_id || ' · ' || source::text AS label, lines_seen || ' lines read in ' || round(extract(epoch FROM finished_at - started_at)) || ' s' AS note
           FROM claude.ingest_runs WHERE status = 'success' ORDER BY run_id DESC LIMIT 3` },

@@ -38,7 +38,7 @@ export function CalendarHeatmap({ daily }: { daily: DayRow[] }) {
   const [hover, setHover] = useState<{ d: DayRow; x: number; y: number } | null>(null)
   const { weeks, months, level } = useMemo(() => {
     const first = new Date(`${daily[0]?.day}T00:00:00`)
-    const pad = (first.getDay() + 6) % 7 // Monday-first rows
+    const pad = daily.length ? (first.getDay() + 6) % 7 : 0 // Monday-first rows; no days before the first sync
     const cells: (DayRow | null)[] = [...Array(pad).fill(null), ...daily]
     const weeks: (DayRow | null)[][] = []
     for (let i = 0; i < cells.length; i += 7) weeks.push(cells.slice(i, i + 7))

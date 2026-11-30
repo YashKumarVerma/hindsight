@@ -2,5 +2,6 @@
 // static assets, plus the scripts it spawns (ingest, analyser) with the SQL and pure lib files they import.
 import { cpSync, existsSync } from "node:fs"
 
-for (const dir of ["public", ".next/static", "scripts", "db", "lib"])
+// PGlite only runs in scripts/db-server.ts, which Next doesn't trace.
+for (const dir of ["public", ".next/static", "scripts", "db", "lib", "node_modules/@electric-sql/pglite"])
   if (existsSync(dir)) cpSync(dir, `.next/standalone/${dir}`, { recursive: true })

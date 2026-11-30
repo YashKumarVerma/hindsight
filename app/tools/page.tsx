@@ -1,8 +1,10 @@
+import { connection } from "next/server"
 import { SidebarTrigger } from "@/components/ui/sidebar"
 import { ToolsView } from "@/components/tools-view"
 import { getToolUsage, getDesignCounts, getDesigning } from "@/lib/tool-usage"
 
 export default async function ToolsPage() {
+  await connection() // not at build, like the Dashboard
   const [data, designed, designing] = await Promise.all([getToolUsage(), getDesignCounts(), getDesigning()])
   return (
     <div className="flex min-h-svh flex-col">

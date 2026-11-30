@@ -29,19 +29,14 @@ Light and dark mode follow the OS until you pick one with the toggle next to the
 ## Requirements
 
 - macOS or Linux, Node 23.6+ (runs the `.ts` scripts natively)
-- Postgres 15+ you can create a database in. The default URL is `postgres://postgres:postgres@127.0.0.1:5432/claude_history`; set `DATABASE_URL` for anything else.
+- Nothing else by default: the database is built in (PGlite, Postgres compiled to WebAssembly) and kept in `~/.hindsight/pgdata`. To use your own Postgres 15+ instead, paste its connection string in Settings › Database or set `DATABASE_URL`.
 - Claude Code, logged in, for analysis only. The analyser calls `claude -p` on your existing login; no API key needed.
 
 ## First run
 
 ```bash
-# 1. Postgres, if you don't have one
-docker run -d --name hindsight-db -p 127.0.0.1:5432:5432 -e POSTGRES_PASSWORD=postgres -v hindsight-db:/var/lib/postgresql/data postgres:17
-
-# 2. Install, load your history, start
 npm install
-npm run ingest        # creates the database and schema, then copies ~/.claude/projects (the first run takes a few minutes)
-npm run build && npm start
+npm run build && npm start   # the first start creates the database and syncs ~/.claude/projects (about a minute)
 ```
 
 Open http://localhost:3100 (or `hindsight.localhost:3100`; browsers resolve `*.localhost` to your machine). `npm run dev` runs the dev server on the same port.
@@ -57,13 +52,21 @@ Behind a TLS-intercepting proxy (Zscaler and the like), export the proxy's CA fi
 
 | Variable | Default | Used for |
 |----------|---------|----------|
-| `DATABASE_URL` | `postgres://postgres:postgres@127.0.0.1:5432/claude_history` | Everything; the ingest creates the database if it's missing |
+| `DATABASE_URL` | the built-in database | Your own Postgres; wins over the one saved in Settings. The sync creates the database if it's missing |
+| `HINDSIGHT_HOME` | `~/.hindsight` | Built-in database (`pgdata`), its log (`db.log`), `config.json` |
+| `HINDSIGHT_DB_PORT` | `54329` | Port the built-in database listens on (127.0.0.1) |
 | `PORT` | `3100` | `npm start` |
 | `TZ` | read from your conversations | Day buckets and every time shown |
 | `SRC` | `~/.claude/projects` | Where `npm run ingest` reads transcripts |
 | `ANALYSIS_MODEL` | `claude-opus-5-5` | The analyser |
 | `LIMITS_PROBE_MODEL` | same as `ANALYSIS_MODEL` | The one-call plan usage check |
 | `CLAUDE_BIN` | `~/.local/bin/claude` | Path to the Claude Code CLI |
+
+## Database
+
+The built-in database is PGlite: real Postgres in WebAssembly, so every query is the same as on a server. PGlite is one session in one process, so `scripts/db-server.ts` runs it on 127.0.0.1:54329 in its own process: started by whichever of the app, the sync or the analyser needs it first, and gone after 10 idle minutes. Everything connects to it through the normal Postgres driver. It gives each client the session for a whole query or transaction, so while a sync writes, pages wait for it (2 to 3 s for a routine sync, up to about 40 s for `FULL=1`).
+
+Settings › Database switches to your own Postgres: paste a connection string, Hindsight checks it, creates the tables and syncs into it. It's saved in `~/.hindsight/config.json`. The other database keeps its data, and "Use built-in" switches back.
 
 ## Ingest
 
@@ -83,7 +86,7 @@ node scripts/analyze.ts rebuild --pending            # build diffs for every ope
 node scripts/analyze.ts limits                       # read your plan's usage windows (about $0.01)
 ```
 
-Each conversation is sent as your prompts, Claude's replies and the failed tool calls, plus the current `SKILL.md` of every skill it used. Successful tool calls are counted, not sent, which keeps prompts about a third smaller. One analysis runs at a time (Postgres advisory lock). Re-analysing replaces open findings and keeps the ones you accepted or dismissed. A new skill is proposed only when at least two conversations back it. Synthesis then rebuilds every proposed update into a full `SKILL.md` (one call each, about $0.05 to $0.25), so each proposal's diff is ready the moment you open it.
+Each conversation is sent as your prompts, Claude's replies and the failed tool calls, plus the current `SKILL.md` of every skill it used. Successful tool calls are counted, not sent, which keeps prompts about a third smaller. One analysis runs at a time (a lock file in `~/.hindsight`). Re-analysing replaces open findings and keeps the ones you accepted or dismissed. A new skill is proposed only when at least two conversations back it. Synthesis then rebuilds every proposed update into a full `SKILL.md` (one call each, about $0.05 to $0.25), so each proposal's diff is ready the moment you open it.
 
 Applying is guarded: only accepted proposals, only skills in `~/.claude/skills` (symlinked skills are written in their target repo), never over a `SKILL.md` that changed since the rebuild, and a new skill never overwrites an existing one. The previous file is kept in Postgres for Undo.
 

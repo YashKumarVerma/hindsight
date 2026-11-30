@@ -72,7 +72,7 @@ ON CONFLICT (file_path) DO UPDATE SET
   file_created_at   = least(EXCLUDED.file_created_at, transcripts.file_created_at),
   file_modified_at  = EXCLUDED.file_modified_at,
   file_size_bytes   = EXCLUDED.file_size_bytes,
-  line_count        = EXCLUDED.line_count,
+  line_count        = coalesce(EXCLUDED.line_count, transcripts.line_count), -- unchanged files aren't read
   last_ingested_at  = now();
 
 -- ---------------------------------------------------------------- events
@@ -377,6 +377,9 @@ UPDATE claude.ingest_runs SET
 WHERE run_id = :run_id;
 
 COMMIT;
+
+-- The built-in PGlite is one shared session, so temp tables would outlive the run.
+DROP TABLE IF EXISTS src, files, agent_meta, changed, touched CASCADE;
 
 SELECT run_id, files_seen, lines_seen, lines_invalid, events_inserted, events_updated,
        round(extract(epoch FROM finished_at - started_at)::numeric, 1) AS seconds

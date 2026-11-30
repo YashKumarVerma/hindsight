@@ -6,6 +6,7 @@ Next.js app over a Postgres copy of Claude Code transcripts. It browses conversa
 
 - `app/`: routes. `/` Dashboard (stats and charts), `/conversations` list, `/s/[id]` one conversation, `/insights` (+ `/insights/proposals/[id]`), `/analysis` (+ `/analysis/runs/[id]`), `/runs` sync history. `app/api/*` for the actions.
 - `lib/queries.ts`: all SQL reads. `lib/skills.ts`: reads and writes `~/.claude/skills/*/SKILL.md` (Apply and Undo). `lib/db.ts`: pool and `q()`.
+- `scripts/db-server.ts`: the built-in database server. `lib/local-db.ts`: which database, starting the built-in one, `tryLock`.
 - `scripts/analyze.ts`: the analyser (`sessions`, `synthesize`, `rebuild`, `limits`), run with plain `node`. `scripts/ingest.ts`: the sync (`npm run ingest`); both are spawned by the app with `process.execPath`.
 - `lib/background.ts` (started from `instrumentation.ts`): picks the time zone from your conversations and runs the nightly sync. `proxy.ts`: localhost-only Host and Origin checks.
 - `scripts/ui-check.mjs`: headless Chrome check (see the `ui-check` skill).
@@ -15,7 +16,8 @@ Next.js app over a Postgres copy of Claude Code transcripts. It browses conversa
 
 ## Database
 
-- Postgres at `127.0.0.1:5432`, db `claude_history`, schema `claude`. Default URL in `lib/db-url.ts` (shared with the scripts); override with `DATABASE_URL`.
+- Schema `claude`. Default is the built-in PGlite (`scripts/db-server.ts`, data in `~/.hindsight/pgdata`, port 54329), started on demand by `databaseUrl()` in `lib/local-db.ts`. A connection string in `DATABASE_URL` or `~/.hindsight/config.json` (Settings › Database) means your own Postgres. Same SQL for both.
+- PGlite is one shared session: no advisory locks, `SET`s or temp tables that must stay private to a connection (locks are files, see `tryLock`), and a long transaction blocks every page until it commits.
 - Schema changes go in `db/schema.sql` and must stay re-runnable: `ADD COLUMN IF NOT EXISTS`, `CREATE ... IF NOT EXISTS`, and `SELECT claude.sync_enum('claude.<type>', ARRAY[...])` to add enum values. The whole file runs as one statement batch (one transaction), so don't use a new enum value in the same file that adds it. Apply with `npm run ingest` or `psql ... -v ON_ERROR_STOP=1 -f db/schema.sql`.
 
 ## Stack gotchas
@@ -23,6 +25,7 @@ Next.js app over a Postgres copy of Claude Code transcripts. It browses conversa
 - Next.js 16 with Cache Components. Request-time data must sit under `<Suspense>` or a `loading.tsx`. `q()` calls `connection()` for you. Route prop types (`PageProps<"/x">`) come from `npx next typegen`; rerun it after adding a route or clearing `.next`.
 - Anything in `app/layout.tsx` that reads `usePathname()`/`useSearchParams()` needs a `<Suspense>` boundary or `next build` fails (dev doesn't catch it). Run `npx next build` before shipping layout changes.
 - Slow whole-history aggregates: cache them with `"use cache"` + `cacheLife(...)` and query through `qCached` (plain `q` calls `connection()`, which is banned in a cached scope). Pages stay in the browser for 5 minutes (`staleTimes.dynamic`); call `router.refresh()` after anything that changes data.
+- A page whose only data comes from cached functions gets prerendered by `next build`, with the builder's data baked in. Start it with `await connection()`.
 - New queries that filter or join on a column need an index in `db/schema.sql`; check with `EXPLAIN ANALYZE` for `Seq Scan`.
 - shadcn on Base UI: use `render={<Link …/>}` (not `asChild`), and add `nativeButton={false}` when a Button renders a link.
 - cmdk with server results needs `shouldFilter={false}` and a controlled `value`, or Enter does nothing.

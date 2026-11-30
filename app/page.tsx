@@ -1,4 +1,5 @@
 import Link from "next/link"
+import { connection } from "next/server"
 import { SidebarTrigger } from "@/components/ui/sidebar"
 import { Badge } from "@/components/ui/badge"
 import { CalendarHeatmap, DailyChart, PunchCard } from "@/components/activity-charts"
@@ -45,6 +46,7 @@ function BarList({ rows }: { rows: { label: string; value: number; display: stri
 }
 
 export default async function Home() {
+  await connection() // never prerender at build: that would bake the builder's history into the build
   const [o, a] = await Promise.all([getOverview(), getActivity()])
   const days = a.daily
   const active = days.filter((d) => d.prompts > 0)

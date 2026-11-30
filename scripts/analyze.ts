@@ -11,7 +11,7 @@ import { readFileSync, readdirSync, existsSync } from "node:fs"
 import { homedir } from "node:os"
 import path from "node:path"
 import pg from "pg"
-import { DATABASE_URL } from "../lib/db-url.ts"
+import { databaseUrl, tryLock } from "../lib/local-db.ts"
 import { bashSignature, sampleForTool } from "../lib/tool-signature.ts"
 import { normalise, resetDeadline, usageStopReason, type Settings } from "../lib/settings-schema.ts"
 
@@ -20,9 +20,8 @@ let MODEL = process.env.ANALYSIS_MODEL ?? "claude-opus-5-5"
 let SETTINGS: Settings = normalise(null)
 const CLAUDE = process.env.CLAUDE_BIN ?? path.join(homedir(), ".local/bin/claude")
 const MAX_TRANSCRIPT_CHARS = 250_000
-const LOCK_KEY = 74_210_031 // pg advisory lock: one analyser at a time
 
-const db = new pg.Pool({ connectionString: DATABASE_URL, max: 6 })
+const db = new pg.Pool({ connectionString: await databaseUrl(), max: 6 })
 const q = async <T = Record<string, unknown>>(sql: string, params: unknown[] = []) => (await db.query(sql, params)).rows as T[]
 
 // ---------------------------------------------------------------- claude -p
@@ -837,8 +836,7 @@ async function main() {
     return
   }
 
-  const lock = await db.connect()
-  const [{ ok }] = (await lock.query(`SELECT pg_try_advisory_lock($1) AS ok`, [LOCK_KEY])).rows
+  const ok = tryLock("analysis") // one analyser at a time
   // --run <id>: the UI created the run row so it can show the run page right away; this process fills it in.
   const givenRun = flag("run")
   if (!ok) {
@@ -930,7 +928,6 @@ async function main() {
     if (stopped) process.exitCode = 3
     const [r] = await q<{ cost_usd: string; sessions_done: number; sessions_failed: number }>(`SELECT cost_usd, sessions_done, sessions_failed FROM claude.analysis_runs WHERE run_id = $1`, [runId])
     if (r) console.log(`done: ${r.sessions_done} ok, ${r.sessions_failed} failed, $${Number(r.cost_usd).toFixed(3)} total`)
-    lock.release()
     await db.end()
   }
 }

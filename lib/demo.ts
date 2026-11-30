@@ -19,6 +19,10 @@ export const DEMO: DemoItem[] = [
   { id: "auto-sync", area: "Ingest", kind: "feature", title: "Auto sync every 5 minutes while open", show: "Auto-triggered syncs",
     sql: `SELECT '/runs' AS href, 'Sync #' || run_id AS label, to_char(started_at, 'DD Mon HH24:MI') || ' · ' || events_inserted || ' new events' AS note
           FROM claude.ingest_runs WHERE source::text = 'auto' ORDER BY run_id DESC LIMIT 3` },
+  { id: "database", area: "Ingest", kind: "feature", title: "Built-in database or your own Postgres", show: "Settings › Database: where the data lives, paste a connection string to switch", href: "/settings" },
+  { id: "fast-sync", area: "Ingest", kind: "feature", title: "Routine sync reads only changed transcripts", show: "Recent syncs and how many lines each read",
+    sql: `SELECT '/runs' AS href, 'Sync #' || run_id || ' · ' || source::text AS label, lines_seen || ' lines read in ' || round(extract(epoch FROM finished_at - started_at)) || ' s' AS note
+          FROM claude.ingest_runs WHERE status = 'success' ORDER BY run_id DESC LIMIT 3` },
   { id: "forked", area: "Ingest", kind: "edge", title: "Forked conversations: copied history left out", show: "Conversations forked from another; inherited lines don't count",
     sql: S("s.forked_from_session_id IS NOT NULL", `(SELECT count(*) FROM claude.messages m WHERE m.session_id = s.session_id AND m.is_inherited) || ' inherited messages'`) },
 

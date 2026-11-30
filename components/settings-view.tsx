@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation"
 import { useState } from "react"
-import { Check, CircleAlert, Clock, Cpu, Gauge, Loader2, RefreshCw } from "lucide-react"
+import { Check, CircleAlert, Clock, Cpu, Database, Gauge, Loader2, RefreshCw } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { AUTO_SYNC_CHOICES, MODELS, type Settings } from "@/lib/settings-schema"
 import { cn } from "@/lib/utils"
@@ -91,7 +91,48 @@ function LimitBar({ used, limit, enabled, onLimit }: { used: number | null; limi
   )
 }
 
-export function SettingsView({ initial, lastNightly, usage }: { initial: Settings; lastNightly: string | null; usage: Usage }) {
+type DatabaseInfo = { url: string | null; fromEnv: boolean; home: string }
+
+function DatabaseCard({ database }: { database: DatabaseInfo }) {
+  const router = useRouter()
+  const [url, setUrl] = useState("")
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  async function use(next: string) {
+    setBusy(true)
+    setError(null)
+    const r = await fetch("/api/database", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ url: next }) })
+    const body = await r.json().catch(() => ({}))
+    setBusy(false)
+    if (!r.ok) return setError(body.error ?? "Could not switch.")
+    setUrl("")
+    router.refresh()
+  }
+
+  return (
+    <Card icon={Database} title="Database" description="Where your conversations and analysis are kept.">
+      <Row title={database.url ? "Your Postgres" : "Built-in"}
+        hint={database.url ? <span className="break-all font-mono text-xs">{database.url}</span> : <>Stored in <span className="font-mono text-xs">{database.home}/pgdata</span>. Nothing to install.</>}
+        control={database.url && !database.fromEnv ? <Button variant="outline" size="sm" disabled={busy} onClick={() => use("")}>Use built-in</Button> : undefined} />
+      {database.fromEnv ? (
+        <p className="px-5 py-3 text-xs text-muted-foreground">Set by the DATABASE_URL environment variable; change it there.</p>
+      ) : (
+        <Row title="Use your own Postgres" hint="Paste a connection string. Hindsight checks it, creates the tables and syncs your conversations into it. The other database keeps its data.">
+          <form className="flex flex-col gap-2 sm:flex-row" onSubmit={(e) => { e.preventDefault(); if (url.trim()) use(url) }}>
+            <input value={url} onChange={(e) => { setUrl(e.target.value); setError(null) }} placeholder="postgres://user:password@host:5432/claude_history"
+              spellCheck={false} autoComplete="off" aria-label="Postgres connection string"
+              className="min-w-0 flex-1 rounded-md border bg-background px-2 py-1 font-mono text-sm" />
+            <Button type="submit" size="sm" disabled={busy || !url.trim()}>{busy && <Loader2 className="size-3.5 animate-spin" />}Connect</Button>
+          </form>
+          {error && <p className="flex items-start gap-1.5 text-sm text-destructive"><CircleAlert className="mt-0.5 size-4 shrink-0" />{error}</p>}
+        </Row>
+      )}
+    </Card>
+  )
+}
+
+export function SettingsView({ initial, lastNightly, usage, database }: { initial: Settings; lastNightly: string | null; usage: Usage; database: DatabaseInfo }) {
   const router = useRouter()
   const [saved, setSaved] = useState(initial)
   const [s, setS] = useState(initial)
@@ -159,6 +200,8 @@ export function SettingsView({ initial, lastNightly, usage }: { initial: Setting
           </div>
         </Row>
       </Card>
+
+      <DatabaseCard database={database} />
 
       {(dirty || message) && (
         <div className="fixed inset-x-0 bottom-0 z-20 border-t bg-background/90 backdrop-blur md:left-[var(--sidebar-width)]">

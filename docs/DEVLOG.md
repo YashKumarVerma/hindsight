@@ -4,12 +4,26 @@ A running gist of what we built, what we decided and why, and what's still open.
 
 ## Open
 
-- **Package it.** A CLI (`npx …`) that starts an embedded Postgres in `~/.hindsight`, ingests and serves, then a release tarball on GitHub Releases. The blockers below are done; this is the next step.
+- **Package it.** The embedded database is done (PGlite, 2026-12-01). Next: an npm package (`npx hindsight`) that runs the standalone build; check the packed tarball installs and runs in an empty folder. Needs Node 23.6+ for the `.ts` scripts.
+- **Pages wait while a sync writes** on the built-in database (one shared session): 2 to 3 s for a routine sync, up to 40 s for `FULL=1`. Splitting `db/ingest.sql`'s one transaction into per-step commits would shorten it, at the cost of half-applied runs on a crash.
 - **Run Hindsight in production mode for yourself.** `npm run build && npm start` now works (standalone, 127.0.0.1:3100); the dev server is about 8× slower on long conversations. Nightly sync only runs while a server is up.
 - **Locale can mismatch on hydration** if the server's `LANG` differs from the browser's language (dates render in both). Fine when both come from the same machine; revisit if someone reports it.
 - **Conversation list is wider than a 1,440px screen.** Skills, tokens, cost and Analyse need a sideways scroll. Proposed: one-line skills with a "+N", and move duration and replies under the title.
 - **Old rebuild summaries talk in first person** ("I made all four edits…"). The prompt is fixed for new ones; regenerating the five existing ones costs about $0.74.
 - About 100 conversations are still unanalysed (estimate about $7.40). Only run on request.
+
+## 2026-12-01
+
+- **Built-in database, so Hindsight runs with nothing installed.** Picked PGlite (Postgres compiled to WebAssembly) over SQLite: schema, ingest and queries are deeply Postgres (enums, plpgsql, jsonb, `DISTINCT ON`, `FILTER`, `LATERAL`, regex), and a SQLite port would mean every query in two dialects. With no connection string configured, `lib/local-db.ts` starts `scripts/db-server.ts` (data in `~/.hindsight/pgdata`, 127.0.0.1:54329) and everything connects over the normal `pg` driver; the port is the cross-process lock, the server exits after 10 idle minutes and anything that loses it starts it again.
+  - Own process, not inside Next: PGlite runs on the main thread, so in-process a sync froze the whole server, and Next's `"use cache"` check hung on `/tools` for 10 s.
+  - Own wire server, not `pglite-socket`: its multiplexer switches clients per protocol message, so two clients' Parse/Bind/Execute could interleave on the one session. Ours gives a client the session for a whole Query or Parse…Sync, and until its transaction ends; a client that disconnects mid-transaction is rolled back. It also buffers chunks until a message is complete: concatenating per chunk was quadratic on a 60 MB transcript and pushed the sync to 4 GB (now 1.2 GB peak).
+  - One shared session, so advisory locks stopped working (always granted, never released): the ingest and analyser locks are now pid files (`tryLock`), for Postgres too. Ingest drops its temp tables after commit.
+  - Measured here (543 MB of transcripts, 126k lines): full sync from empty 43 s (Postgres 57 s), 2.4 GB on disk.
+- **Your own Postgres from Settings.** Settings › Database takes a connection string, checks it (a missing database is fine, the sync creates it), saves it to `~/.hindsight/config.json` and syncs into it. `DATABASE_URL` still wins and makes the card read-only. The password never reaches the page. On start and after a switch, a database without tables gets the schema and a sync, so a fresh install needs no `npm run ingest`. Tested: bad scheme and bad password refused, switch to a new database (created, 126k events in 118 s), switch back.
+- **Routine sync 4 to 6× faster.** Transcripts with the same size and modified second as last time aren't read: 3 s instead of 14 s on Postgres and 20 s on PGlite. `lines_seen` now counts lines read this run.
+- **Nothing prerendered at build.** Dashboard and Tools called cached queries during `next build`, baking the builder's history into the build (and failing on an empty database). They now render at request time and stay cached for a minute.
+- Dashboard no longer crashes on an empty database (calendar heatmap with no days).
+- This machine keeps using its Postgres via `~/.hindsight/config.json`.
 
 ## 2026-11-29
 

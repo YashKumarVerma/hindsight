@@ -1,3 +1,5 @@
+import { readFile } from "node:fs/promises"
+import path from "node:path"
 import { qCached } from "./db"
 import { startIngest } from "./ingest"
 import { normalise } from "./settings-schema"
@@ -9,6 +11,7 @@ const g = globalThis as unknown as { hindsightBackground?: boolean }
 export async function startBackground() {
   if (g.hindsightBackground) return
   g.hindsightBackground = true
+  await prepareDatabase().catch((e: Error) => console.error("Database not ready:", e.message))
   // An explicit TZ wins. Child processes (ingest, analyser) inherit what's set here.
   if (!process.env.TZ) {
     const rows = await qCached<{ offset: string; n: number }>(OFFSETS_SQL).catch(() => [])
@@ -33,4 +36,12 @@ async function nightly() {
     console.log(`Nightly sync (${nightly.time}) starting`)
     startIngest("cron")
   }
+}
+
+// A new database (first run, or one just picked in Settings) gets its tables now and its conversations from a sync.
+export async function prepareDatabase() {
+  const [{ ready }] = await qCached<{ ready: boolean }>(`SELECT to_regclass('claude.ingest_runs') IS NOT NULL AS ready`)
+  if (ready) return
+  await qCached(await readFile(path.join(process.cwd(), "db", "schema.sql"), "utf8"))
+  startIngest("auto")
 }

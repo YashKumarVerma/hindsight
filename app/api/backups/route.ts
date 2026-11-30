@@ -1,19 +1,13 @@
-import { execFile } from "node:child_process"
+import { spawn } from "node:child_process"
 import { createReadStream, statSync } from "node:fs"
 import path from "node:path"
 import { Readable } from "node:stream"
-import { BACKUP_DIR, isBackupName, listBackups } from "@/lib/backups"
+import { BACKUP_DIR, isBackupName, listBackups, readJob, writeJob } from "@/lib/backups"
 
-// A child process, so a minute of gzip and JSON never blocks the server.
-const run = (args: string[]) =>
-  new Promise<string>((resolve, reject) =>
-    execFile(process.execPath, [path.join(process.cwd(), "scripts", "backup.ts"), ...args], { maxBuffer: 1 << 20 }, (e, out, err) =>
-      e ? reject(new Error(err.trim().split("\n").filter((l) => !/MODULE_TYPELESS|Reparsing|eliminate this|trace-warnings/.test(l)).at(-1) || e.message)) : resolve(out.trim())))
-
-// ?download=<name> streams that file; otherwise the list.
+// ?download=<name> streams that file; otherwise the list and the current or last job (Settings polls it).
 export async function GET(req: Request) {
   const name = new URL(req.url).searchParams.get("download")
-  if (name === null) return Response.json({ backups: listBackups() })
+  if (name === null) return Response.json({ backups: listBackups(), job: readJob() })
   if (!isBackupName(name)) return Response.json({ error: "No such backup." }, { status: 404 })
   const file = path.join(BACKUP_DIR, name)
   const size = (() => { try { return statSync(file).size } catch { return null } })()
@@ -23,14 +17,22 @@ export async function GET(req: Request) {
   })
 }
 
-// { action: "backup" } or { action: "restore", name }. Both wait for the script; a restore first saves the current data.
+// { action: "backup" | "restore" (with name) | "cancel" }. Backup and restore run in the background; a restore first saves the current data.
 export async function POST(req: Request) {
   const { action, name } = (await req.json().catch(() => ({}))) as { action?: string; name?: unknown }
-  try {
-    if (action === "backup") return Response.json({ name: await run(["backup"]), backups: listBackups() })
-    if (action === "restore" && isBackupName(name)) return Response.json({ log: await run(["restore", name]), backups: listBackups() })
-    return Response.json({ error: "Send { action: 'backup' } or { action: 'restore', name }." }, { status: 400 })
-  } catch (e) {
-    return Response.json({ error: (e as Error).message }, { status: 500 })
+  const running = readJob()?.state === "running" ? readJob() : null
+  if (action === "cancel") {
+    if (running) process.kill(running.pid, "SIGTERM")
+    return Response.json({ job: readJob() })
   }
+  if (action !== "backup" && !(action === "restore" && isBackupName(name)))
+    return Response.json({ error: "Send { action: 'backup' | 'restore' | 'cancel' }." }, { status: 400 })
+  if (running) return Response.json({ error: `A ${running.kind} is already running.` }, { status: 409 })
+  const args = action === "backup" ? ["backup"] : ["restore", name as string]
+  // Detached, like a sync, so it outlives the request; the script writes progress to the job file from here on.
+  const child = spawn(process.execPath, [path.join(process.cwd(), "scripts", "backup.ts"), ...args], { detached: true, stdio: "ignore" })
+  child.unref()
+  const job = { pid: child.pid!, kind: action, state: "running", step: "Starting", done: 0, total: 0, bytes: 0, startedAt: new Date().toISOString() } as const
+  writeJob(job)
+  return Response.json({ job }, { status: 202 })
 }

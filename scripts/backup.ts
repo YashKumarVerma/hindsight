@@ -2,16 +2,30 @@
 //   node scripts/backup.ts backup [--prefix before-restore]   writes ~/.hindsight/backups/<prefix>-<time>.jsonl.gz, prints its name
 //   node scripts/backup.ts restore <name>                     replaces everything with that backup (backs up the current data first)
 // Format: gzipped JSON lines. A header line, then per table a {"table","columns"} line followed by one to_jsonb row per line.
-import { createReadStream, createWriteStream, mkdirSync, renameSync, rmSync } from "node:fs"
+import { createReadStream, createWriteStream, mkdirSync, renameSync, rmSync, statSync } from "node:fs"
 import path from "node:path"
 import { createInterface } from "node:readline"
 import { once } from "node:events"
 import { createGunzip, createGzip } from "node:zlib"
 import pg from "pg"
-import { BACKUP_DIR, isBackupName } from "../lib/backups.ts"
+import { BACKUP_DIR, isBackupName, writeJob, type Job } from "../lib/backups.ts"
 import { databaseUrl, tryLock } from "../lib/local-db.ts"
 
 type Table = { name: string; columns: string[]; serials: string[] }
+
+// Progress for Settings (lib/backups.ts), written at most 4 times a second. SIGTERM (Cancel) stops at the next batch.
+const job: Job = { pid: process.pid, kind: "backup", state: "running", step: "Starting", done: 0, total: 0, bytes: 0, startedAt: new Date().toISOString() }
+let reported = 0
+function report(patch: Partial<Job>, now = false) {
+  Object.assign(job, patch)
+  if (!now && Date.now() - reported < 250) return
+  reported = Date.now()
+  writeJob(job)
+}
+class Cancelled extends Error {}
+let cancelled = false
+process.on("SIGTERM", () => { cancelled = true })
+const check = () => { if (cancelled) throw new Cancelled("Cancelled.") }
 
 // Every archive table except staging; generated columns are rebuilt, not stored.
 async function tables(db: pg.Client): Promise<Table[]> {
@@ -31,20 +45,27 @@ async function backup(db: pg.Client, prefix: string) {
   const name = `${prefix}-${new Date().toISOString().slice(0, 19).replace(/[T:]/g, "-")}.jsonl.gz`
   const file = path.join(BACKUP_DIR, name)
   const gz = createGzip()
+  let bytes = 0
+  gz.on("data", (c: Buffer) => { bytes += c.length })
   const out = gz.pipe(createWriteStream(`${file}.partial`))
   const write = async (line: string) => { if (!gz.write(line + "\n")) await once(gz, "drain") }
   try {
     // One snapshot, so a sync running meanwhile can't leave half its rows in the backup.
     await db.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY")
     const list = await tables(db)
+    const sizes = (await db.query<{ pages: number }>(`SELECT (pg_relation_size(t) / current_setting('block_size')::int)::int AS pages FROM unnest($1::text[]) t`, [list.map((t) => t.name)])).rows.map((r) => r.pages)
+    let done = 0
+    report({ step: prefix === "before-restore" ? "Saving the current data first" : "Backing up", done: 0, total: sizes.reduce((a, b) => a + b, 0), bytes: 0 }, true)
     await write(JSON.stringify({ hindsight_backup: 1, created_at: new Date().toISOString(), tables: list.map((t) => t.name) }))
-    for (const t of list) {
+    for (const [i, t] of list.entries()) {
       await write(JSON.stringify({ table: t.name, columns: t.columns }))
       // 16 heap pages at a time. Not a cursor: PGlite hangs on a FETCH of large rows.
-      const [{ pages }] = (await db.query<{ pages: number }>(`SELECT (pg_relation_size($1) / current_setting('block_size')::int)::int AS pages`, [t.name])).rows
-      for (let p = 0; p < pages; p += 16) {
+      for (let p = 0; p < sizes[i]; p += 16) {
+        check()
         const { rows } = await db.query<{ j: string }>(`SELECT to_jsonb(t)::text AS j FROM ${t.name} t WHERE ctid >= $1::tid AND ctid < $2::tid`, [`(${p},0)`, `(${p + 16},0)`])
         for (const r of rows) await write(r.j)
+        done += Math.min(16, sizes[i] - p)
+        report({ done, bytes })
       }
     }
     await db.query("COMMIT")
@@ -68,7 +89,10 @@ async function restore(db: pg.Client, name: string) {
   let batch: string[] = []
   let size = 0
   let rows = 0
+  let read = 0
   const flush = async () => {
+    check()
+    report({ done: read })
     if (!batch.length || !table) return
     const cols = columns.join(", ")
     await db.query(`INSERT INTO ${table.name} (${cols}) SELECT ${cols} FROM jsonb_populate_recordset(NULL::${table.name}, $1::jsonb)`, [`[${batch.join(",")}]`])
@@ -84,7 +108,11 @@ async function restore(db: pg.Client, name: string) {
     await db.query("SET LOCAL session_replication_role = replica")
     await db.query(`TRUNCATE ${[...target.keys()].join(", ")}`)
     // Opened here: readline drops lines emitted before the loop starts reading.
-    const lines = createInterface({ input: createReadStream(path.join(BACKUP_DIR, name)).pipe(createGunzip()), crlfDelay: Infinity })
+    const file = path.join(BACKUP_DIR, name)
+    const input = createReadStream(file)
+    input.on("data", (c) => { read += c.length })
+    report({ step: `Restoring ${name}`, done: 0, total: statSync(file).size, bytes: 0 }, true)
+    const lines = createInterface({ input: input.pipe(createGunzip()), crlfDelay: Infinity })
     let first = true
     for await (const line of lines) {
       if (!line) continue
@@ -124,19 +152,25 @@ const db = new pg.Client({ connectionString: await databaseUrl() })
 await db.connect()
 try {
   if (cmd === "backup") {
-    console.log(await backup(db, flag("prefix") ?? "hindsight"))
+    const name = await backup(db, flag("prefix") ?? "hindsight")
+    console.log(name)
+    report({ state: "done", message: `Saved ${name}.` }, true)
   } else if (cmd === "restore" && isBackupName(arg)) {
+    job.kind = "restore"
     // Nothing else may write while everything is replaced.
     if (!tryLock("ingest")) throw new Error("A sync is running; try again when it finishes.")
     if (!tryLock("analysis")) throw new Error("An analysis is running; try again when it finishes.")
     const safety = await backup(db, "before-restore")
     console.log(`current data saved as ${safety}`)
-    console.log(`restored ${await restore(db, arg)} rows from ${arg}`)
+    const rows = await restore(db, arg)
+    console.log(`restored ${rows} rows from ${arg}`)
+    report({ state: "done", message: `Restored ${rows.toLocaleString()} rows from ${arg}. The data before it is in ${safety}.` }, true)
   } else {
     throw new Error("Usage: node scripts/backup.ts backup | restore <name in ~/.hindsight/backups>")
   }
 } catch (e) {
   console.error((e as Error).message)
+  report(e instanceof Cancelled ? { state: "cancelled", message: job.kind === "restore" ? "Cancelled; nothing was changed." : "Cancelled." } : { state: "failed", message: (e as Error).message }, true)
   process.exitCode = 1
 } finally {
   await db.end()

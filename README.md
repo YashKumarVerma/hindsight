@@ -70,7 +70,7 @@ Settings › Database switches to your own Postgres: paste a connection string, 
 
 ## Backups
 
-Settings › Backups saves a snapshot of everything (conversations, analysis, proposals, settings) to `~/.hindsight/backups` as gzipped JSON lines, with Download and Restore for each. A backup restores into either the built-in database or your own Postgres, so it's also how you move between them. Restore replaces all data in one transaction and saves the current data as a `before-restore-…` backup first; it refuses while a sync or analysis runs. From the terminal: `npm run backup`, `npm run restore -- <file name>`. To restore a file from another machine, copy it into `~/.hindsight/backups`.
+Settings › Backups saves a snapshot of everything (conversations, analysis, proposals, settings) to `~/.hindsight/backups` as gzipped JSON lines, with Download and Restore for each. A backup restores into either the built-in database or your own Postgres, so it's also how you move between them. Restore replaces all data in one transaction and saves the current data as a `before-restore-…` backup first; it refuses while a sync or analysis runs. Both run in the background with a progress bar and Cancel; a cancelled restore changes nothing, and a cancelled backup leaves no file. From the terminal: `npm run backup`, `npm run restore -- <file name>`. To restore a file from another machine, copy it into `~/.hindsight/backups`.
 
 Here a backup is about 470 MB and takes 25 to 45 s; a restore about 20 s more. Restoring needs a superuser role (it turns off foreign-key checks while loading), which the built-in database and a local Postgres have.
 

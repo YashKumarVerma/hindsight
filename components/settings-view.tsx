@@ -1,7 +1,7 @@
 "use client"
 
 import { useRouter } from "next/navigation"
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { Archive, Check, CircleAlert, Clock, Cpu, Database, Download, Gauge, Loader2, RefreshCw, RotateCcw } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { AUTO_SYNC_CHOICES, MODELS, type Settings } from "@/lib/settings-schema"
@@ -92,7 +92,7 @@ function LimitBar({ used, limit, enabled, onLimit }: { used: number | null; limi
 }
 
 type Backup = { name: string; bytes: number; at: string }
-type DatabaseInfo = { url: string | null; fromEnv: boolean; home: string; backupDir: string; backups: Backup[] }
+type DatabaseInfo = { url: string | null; fromEnv: boolean; home: string; backupDir: string; backups: Backup[]; job: Job | null }
 
 function DatabaseCard({ database }: { database: DatabaseInfo }) {
   const router = useRouter()
@@ -135,33 +135,80 @@ function DatabaseCard({ database }: { database: DatabaseInfo }) {
 
 const mb = (b: number) => `${(b / 1e6).toLocaleString(undefined, { maximumFractionDigits: b < 1e7 ? 1 : 0 })} MB`
 
-function BackupsCard({ dir, initial }: { dir: string; initial: Backup[] }) {
+type Job = { kind: "backup" | "restore"; state: "running" | "done" | "failed" | "cancelled"; step: string; done: number; total: number; bytes: number; startedAt: string; message?: string }
+
+function Progress({ job, now, onCancel, cancelling }: { job: Job; now: number; onCancel: () => void; cancelling: boolean }) {
+  const pct = job.total ? Math.min(100, Math.round((job.done / job.total) * 100)) : 0
+  const secs = Math.max(0, Math.round((now - new Date(job.startedAt).getTime()) / 1000))
+  return (
+    <div className="space-y-2 px-5 py-4" aria-live="polite">
+      <div className="flex items-center gap-3">
+        <Loader2 className="size-4 shrink-0 animate-spin text-muted-foreground" />
+        <div className="min-w-0 flex-1 truncate text-sm">{job.step}</div>
+        <Button variant="outline" size="sm" disabled={cancelling} onClick={onCancel}>{cancelling ? "Cancelling…" : "Cancel"}</Button>
+      </div>
+      <div className="h-2 overflow-hidden rounded-full bg-muted" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label={job.step}>
+        <div className="h-full rounded-full bg-[var(--viz-3)] transition-[width]" style={{ width: `${pct}%` }} />
+      </div>
+      <div className="flex justify-between text-xs text-muted-foreground tabular-nums">
+        <span>{pct}%{job.bytes > 0 && ` · ${mb(job.bytes)} written`}</span>
+        <span>{Math.floor(secs / 60)}:{String(secs % 60).padStart(2, "0")}</span>
+      </div>
+    </div>
+  )
+}
+
+function BackupsCard({ dir, initial, initialJob }: { dir: string; initial: Backup[]; initialJob: Job | null }) {
   const router = useRouter()
   const [backups, setBackups] = useState(initial)
-  const [busy, setBusy] = useState<string | null>(null) // "backup" or the name being restored
+  // A job already running when the page loads (started from another tab or the terminal) shows its progress too.
+  const [job, setJob] = useState<Job | null>(initialJob?.state === "running" ? initialJob : null)
+  const [now, setNow] = useState(() => Date.now())
+  const [cancelling, setCancelling] = useState(false)
   const [confirm, setConfirm] = useState<string | null>(null)
-  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null)
+  const [message, setMessage] = useState<{ tone: "ok" | "error" | "muted"; text: string } | null>(null)
+  const running = job?.state === "running"
 
-  async function post(body: object, done: (r: { name?: string; log?: string }) => string) {
-    setBusy("name" in body ? String(body.name) : "backup")
+  useEffect(() => {
+    if (!running) return
+    const t = setInterval(async () => {
+      setNow(Date.now())
+      const res = await fetch("/api/backups").then((r) => r.json()).catch(() => null)
+      if (!res) return
+      setBackups(res.backups)
+      const next = res.job as Job | null
+      if (next?.state === "running") return setJob(next)
+      setJob(null)
+      setCancelling(false)
+      setMessage({ tone: next?.state === "done" ? "ok" : next?.state === "cancelled" ? "muted" : "error", text: next?.message ?? "Finished." })
+      router.refresh()
+    }, 700)
+    return () => clearInterval(t)
+  }, [running, router])
+
+  async function start(body: object) {
     setMessage(null)
     setConfirm(null)
     const r = await fetch("/api/backups", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })
     const res = await r.json().catch(() => ({}))
-    setBusy(null)
-    if (res.backups) setBackups(res.backups)
-    if (!r.ok) return setMessage({ ok: false, text: res.error ?? "Failed." })
-    setMessage({ ok: true, text: done(res) })
-    router.refresh()
+    if (!r.ok) return setMessage({ tone: "error", text: res.error ?? "Couldn't start." })
+    setNow(Date.now())
+    setJob(res.job)
+  }
+
+  async function cancel() {
+    setCancelling(true)
+    await fetch("/api/backups", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "cancel" }) })
   }
 
   return (
     <Card icon={Archive} title="Backups" description="A snapshot of everything: conversations, analysis, proposals and settings. Restores into the built-in database or your own Postgres.">
       <Row title="Back up now" hint={<>Saved in <span className="font-mono text-xs">{dir}</span>. To restore a backup from elsewhere, copy it into that folder.</>}
-        control={<Button size="sm" disabled={!!busy} onClick={() => post({ action: "backup" }, (r) => `Saved ${r.name}.`)}>{busy === "backup" && <Loader2 className="size-3.5 animate-spin" />}{busy === "backup" ? "Backing up…" : "Back up"}</Button>}>
-        {message && <p className={cn("flex items-start gap-1.5 text-sm", message.ok ? "text-emerald-700 dark:text-emerald-400" : "text-destructive")}>
-          {message.ok ? <Check className="mt-0.5 size-4 shrink-0" /> : <CircleAlert className="mt-0.5 size-4 shrink-0" />}{message.text}</p>}
+        control={<Button size="sm" disabled={running} onClick={() => start({ action: "backup" })}>Back up</Button>}>
+        {message && <p className={cn("flex items-start gap-1.5 text-sm", { ok: "text-emerald-700 dark:text-emerald-400", error: "text-destructive", muted: "text-muted-foreground" }[message.tone])}>
+          {message.tone === "ok" && <Check className="mt-0.5 size-4 shrink-0" />}{message.tone === "error" && <CircleAlert className="mt-0.5 size-4 shrink-0" />}{message.text}</p>}
       </Row>
+      {job && running && <Progress job={job} now={now} onCancel={cancel} cancelling={cancelling} />}
       {backups.length > 0 && (
         <ul className="divide-y">
           {backups.map((b) => (
@@ -174,14 +221,12 @@ function BackupsCard({ dir, initial }: { dir: string; initial: Backup[] }) {
                 <div className="flex items-center gap-2">
                   <span className="text-xs text-muted-foreground">Replace all data? Current data is backed up first.</span>
                   <Button variant="ghost" size="sm" onClick={() => setConfirm(null)}>Cancel</Button>
-                  <Button variant="destructive" size="sm" onClick={() => post({ action: "restore", name: b.name }, (r) => r.log?.split("\n").at(-1) ?? "Restored.")}>Restore</Button>
+                  <Button variant="destructive" size="sm" onClick={() => start({ action: "restore", name: b.name })}>Restore</Button>
                 </div>
               ) : (
                 <div className="flex items-center gap-2">
                   <Button variant="outline" size="sm" nativeButton={false} render={<a href={`/api/backups?download=${encodeURIComponent(b.name)}`} download />}><Download className="size-3.5" />Download</Button>
-                  <Button variant="outline" size="sm" disabled={!!busy} onClick={() => setConfirm(b.name)}>
-                    {busy === b.name ? <Loader2 className="size-3.5 animate-spin" /> : <RotateCcw className="size-3.5" />}{busy === b.name ? "Restoring…" : "Restore"}
-                  </Button>
+                  <Button variant="outline" size="sm" disabled={running} onClick={() => setConfirm(b.name)}><RotateCcw className="size-3.5" />Restore</Button>
                 </div>
               )}
             </li>
@@ -262,7 +307,7 @@ export function SettingsView({ initial, lastNightly, usage, database }: { initia
       </Card>
 
       <DatabaseCard database={database} />
-      <BackupsCard dir={database.backupDir} initial={database.backups} />
+      <BackupsCard dir={database.backupDir} initial={database.backups} initialJob={database.job} />
 
       {(dirty || message) && (
         <div className="fixed inset-x-0 bottom-0 z-20 border-t bg-background/90 backdrop-blur md:left-[var(--sidebar-width)]">

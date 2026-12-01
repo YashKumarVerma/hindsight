@@ -20,6 +20,7 @@ type Props = {
   runs: AnalysisRun[]
   stats: { analyzed: number; pending: number; total_cost: number }
   initialTab?: string
+  initialSkill?: string
 }
 type Tab = "updates" | "new" | "findings" | "apply"
 type StatusFilter = "open" | "accepted" | "applied" | "dismissed" | "all"
@@ -148,10 +149,12 @@ export function FindingCard({ f, onChange }: { f: Finding; onChange: () => void 
   )
 }
 
-export function InsightsView({ proposals, findings, runs, stats, initialTab, stopNote }: Props) {
+export function InsightsView({ proposals, findings, runs, stats, initialTab, initialSkill, stopNote }: Props) {
   const router = useRouter()
   const [tab, setTab] = useState<Tab>((["updates", "new", "findings", "apply"] as const).find((t) => t === initialTab) ?? "updates")
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("open")
+  // From the Skills page: findings for one skill.
+  const [skill, setSkill] = useState(initialSkill ?? null)
   const [starting, setStarting] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const latest = runs[0]
@@ -175,7 +178,7 @@ export function InsightsView({ proposals, findings, runs, stats, initialTab, sto
   const match = (status: string) => statusFilter === "all" || status === statusFilter
   const updates = proposals.filter((p) => p.kind === "skill_update" && match(p.status))
   const newSkills = proposals.filter((p) => p.kind === "new_skill" && match(p.status))
-  const shownFindings = findings.filter((f) => match(f.status))
+  const shownFindings = findings.filter((f) => match(f.status) && (!skill || f.skill_name === skill))
   const bySkill = useMemo(() => {
     const m = new Map<string, Finding[]>()
     shownFindings.forEach((f) => m.set(f.skill_name, [...(m.get(f.skill_name) ?? []), f]))
@@ -262,6 +265,12 @@ export function InsightsView({ proposals, findings, runs, stats, initialTab, sto
       {tab === "apply" && <ApplyChanges proposals={proposals} onChange={refresh} />}
       {tab === "findings" && (
         <div className="space-y-6">
+          {skill && (
+            <p className="flex items-center gap-2 text-sm text-muted-foreground">
+              Only <code className="font-mono text-foreground">{skill}</code>
+              <Button variant="ghost" size="sm" onClick={() => setSkill(null)}>Show all skills</Button>
+            </p>
+          )}
           {bySkill.map(([skill, items]) => (
             <section key={skill} className="space-y-2">
               <h3 className="flex items-center gap-2 text-sm font-medium"><code className="font-mono">{skill}</code><span className="text-muted-foreground">{items.length}</span></h3>

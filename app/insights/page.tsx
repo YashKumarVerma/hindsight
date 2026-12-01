@@ -6,7 +6,7 @@ import { getSettings } from "@/lib/settings"
 import { resetDeadline } from "@/lib/settings-schema"
 
 export default async function InsightsPage(props: PageProps<"/insights">) {
-  const { tab } = await props.searchParams
+  const { tab, skill } = await props.searchParams
   const [data, settings, [w]] = await Promise.all([
     getInsights(),
     getSettings(),
@@ -21,7 +21,7 @@ export default async function InsightsPage(props: PageProps<"/insights">) {
         <SidebarTrigger />
         <h1 className="text-sm font-medium">Insights</h1>
       </header>
-      <InsightsView {...data} stopNote={stopNote} initialTab={typeof tab === "string" ? tab : undefined} />
+      <InsightsView {...data} stopNote={stopNote} initialTab={typeof tab === "string" ? tab : undefined} initialSkill={typeof skill === "string" ? skill : undefined} />
     </div>
   )
 }

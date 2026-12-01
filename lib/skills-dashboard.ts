@@ -12,6 +12,8 @@ export type SkillCard = {
   uses: number; byYou: number; sessions: number; first: string | null; last: string | null; daily: number[]
   lastSession: { id: string; title: string } | null
   findings: number; openFindings: number; proposals: Record<string, number>; versions: number
+  // The proposal a click opens: an open or accepted one first, else the last applied.
+  proposal: { id: string; status: string } | null
 }
 export type OtherSkill = { name: string; uses: number; last: string | null; from: "plugin" | "project" | "built-in" | "removed"; dir: string | null; lastSession: { id: string; title: string } | null }
 export type SkillsData = { skills: SkillCard[]; others: OtherSkill[]; snapshots: number }
@@ -53,7 +55,7 @@ type Usage = { name: string; uses: number; by_you: number; sessions: number; fir
 const TITLE = `coalesce(nullif(s.custom_title, ''), s.ai_title, nullif(left(s.last_prompt, 80), ''), left(s.session_id::text, 8))`
 
 export async function getSkillsData(): Promise<SkillsData> {
-  const [usage, recent, lastSessions, findings, proposals] = await Promise.all([
+  const [usage, recent, lastSessions, findings, proposals, current] = await Promise.all([
     q<Usage>(`SELECT skill_name AS name, count(*)::int AS uses, count(*) FILTER (WHERE source = 'slash_command')::int AS by_you,
                      count(DISTINCT session_id)::int AS sessions, min(invoked_at) AS first, max(invoked_at) AS last, max(skill_base_dir) AS dir
               FROM claude.skill_invocations WHERE NOT is_inherited GROUP BY 1`),
@@ -65,6 +67,8 @@ export async function getSkillsData(): Promise<SkillsData> {
     q<{ name: string; total: number; open: number }>(`SELECT skill_name AS name, count(*)::int AS total, count(*) FILTER (WHERE status = 'open')::int AS open
               FROM claude.skill_findings GROUP BY 1`),
     q<{ name: string; status: string; n: number }>(`SELECT name, status::text, count(*)::int AS n FROM claude.skill_proposals GROUP BY 1, 2`),
+    q<{ name: string; id: string; status: string }>(`SELECT DISTINCT ON (name) name, proposal_id::text AS id, status::text FROM claude.skill_proposals
+              WHERE kind = 'skill_update' AND status IN ('open', 'accepted', 'applied') ORDER BY name, status = 'applied', created_at DESC`),
   ])
 
   const today = new Date(); today.setHours(0, 0, 0, 0)
@@ -77,7 +81,7 @@ export async function getSkillsData(): Promise<SkillsData> {
     daily.get(r.name)![d]++
   }
   const byName = <T extends { name: string }>(rows: T[]) => new Map(rows.map((r) => [r.name, r]))
-  const use = byName(usage), last = byName(lastSessions), find = byName(findings)
+  const use = byName(usage), last = byName(lastSessions), find = byName(findings), cur = byName(current)
   const props = new Map<string, Record<string, number>>()
   for (const p of proposals) props.set(p.name, { ...props.get(p.name), [p.status]: p.n })
   // The first snapshot lists every skill as added; only later ones are edits.
@@ -94,6 +98,7 @@ export async function getSkillsData(): Promise<SkillsData> {
       ...d, uses: u?.uses ?? 0, byYou: u?.by_you ?? 0, sessions: u?.sessions ?? 0, first: iso(u?.first), last: iso(u?.last),
       daily: daily.get(d.name) ?? Array(DAYS).fill(0), lastSession: session(d.name),
       findings: find.get(d.name)?.total ?? 0, openFindings: find.get(d.name)?.open ?? 0, proposals: props.get(d.name) ?? {}, versions: versions.get(d.name) ?? 0,
+      proposal: cur.has(d.name) ? { id: cur.get(d.name)!.id, status: cur.get(d.name)!.status } : null,
     }
   })
   const installed = new Set(disk.map((d) => d.name))

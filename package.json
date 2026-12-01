@@ -11,7 +11,8 @@
     "ingest": "node scripts/ingest.ts",
     "backup": "node scripts/backup.ts backup",
     "restore": "node scripts/backup.ts restore",
-    "check": "tsc --noEmit -p . && eslint app components lib scripts proxy.ts instrumentation.ts && node scripts/check-tool-signature.ts && node scripts/check-timezone.ts"
+    "skills": "node scripts/skills.ts",
+    "check": "tsc --noEmit -p . && eslint app components lib scripts proxy.ts instrumentation.ts && node scripts/check-tool-signature.ts && node scripts/check-timezone.ts && node scripts/check-skill-snapshots.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",

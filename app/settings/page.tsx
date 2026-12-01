@@ -4,6 +4,7 @@ import { q } from "@/lib/db"
 import { getSettings } from "@/lib/settings"
 import { BACKUP_DIR, listBackups, readJob } from "@/lib/backups"
 import { configuredUrl, HOME } from "@/lib/local-db"
+import { listSnapshots, SKILLS_DIR, SNAPSHOT_DIR } from "@/lib/skill-snapshots"
 
 // Never send the password to the page.
 function masked(url: string) {
@@ -32,7 +33,7 @@ export default async function SettingsPage() {
         <SidebarTrigger />
         <h1 className="text-sm font-medium">Settings</h1>
       </header>
-      <SettingsView initial={settings} lastNightly={last?.at ? new Date(last.at).toISOString() : null} usage={usage ? JSON.parse(JSON.stringify(usage)) : null} database={database} />
+      <SettingsView initial={settings} lastNightly={last?.at ? new Date(last.at).toISOString() : null} usage={usage ? JSON.parse(JSON.stringify(usage)) : null} database={database} skills={{ dir: SKILLS_DIR, store: SNAPSHOT_DIR, snapshots: listSnapshots() }} />
     </div>
   )
 }

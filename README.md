@@ -74,6 +74,10 @@ Settings › Backups saves a snapshot of everything (conversations, analysis, pr
 
 Here a backup is about 470 MB and takes 25 to 45 s; a restore about 20 s more. Restoring needs a superuser role (it turns off foreign-key checks while loading), which the built-in database and a local Postgres have.
 
+## Skill snapshots
+
+Hindsight writes to `~/.claude/skills` when you Apply a proposal, so it keeps versions of that folder in `~/.hindsight/skill-snapshots`: one when Hindsight starts, one before every Apply and Undo, and one whenever you press Snapshot in Settings. Each is a list of files pointing at content-addressed copies, so only changed files take space (about 85 MB the first time here, then almost nothing). Symlinked skills are followed; `.git` and `node_modules` are skipped. Settings › Skill snapshots restores any of them, after snapshotting what's there now. If Hindsight itself won't start: `npm run skills -- list`, `npm run skills -- restore <id>`.
+
 ## Ingest
 
 `npm run ingest` (or Sync now in the app) reads every transcript into staging tables, then `db/ingest.sql` upserts them. Re-running is safe: only changed conversations are rebuilt. `FULL=1 npm run ingest` rebuilds every conversation's derived rows. The schema is `db/schema.sql`, applied on every ingest; it only ever adds.

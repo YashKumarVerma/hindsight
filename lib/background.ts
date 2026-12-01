@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises"
 import path from "node:path"
 import { qCached } from "./db"
 import { startIngest } from "./ingest"
+import { takeSnapshot } from "./skill-snapshots"
 import { normalise } from "./settings-schema"
 import { OFFSETS_SQL, zoneFromOffsets } from "./timezone"
 
@@ -12,6 +13,8 @@ export async function startBackground() {
   if (g.hindsightBackground) return
   g.hindsightBackground = true
   await prepareDatabase().catch((e: Error) => console.error("Database not ready:", e.message))
+  // Your skills as they were before Hindsight touched them, and every time you edited them between runs.
+  try { takeSnapshot("Hindsight started") } catch (e) { console.error("Skill snapshot failed:", (e as Error).message) }
   // An explicit TZ wins. Child processes (ingest, analyser) inherit what's set here.
   if (!process.env.TZ) {
     const rows = await qCached<{ offset: string; n: number }>(OFFSETS_SQL).catch(() => [])

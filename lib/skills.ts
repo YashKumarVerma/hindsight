@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmdirSy
 import { homedir } from "node:os"
 import path from "node:path"
 import { q } from "@/lib/db"
+import { takeSnapshot } from "@/lib/skill-snapshots"
 
 const ROOT = path.join(homedir(), ".claude/skills")
 // Names come from model output: no slashes, dots-only or anything that could leave ~/.claude/skills.
@@ -46,6 +47,7 @@ export async function applyProposal(id: string) {
     if (disk.text != null) throw new ApplyError(`${disk.path} already exists. A new skill never overwrites one.`)
     mkdirSync(path.dirname(disk.path), { recursive: true })
   }
+  takeSnapshot(`Before applying ${p.name}`)
   writeFileSync(disk.realPath, p.rebuilt_skill_md)
   try {
     await q(`UPDATE claude.skill_proposals SET status = 'applied', previous_skill_md = $2, applied_path = $3, applied_at = now() WHERE proposal_id = $1`,
@@ -63,6 +65,7 @@ export async function undoProposal(id: string) {
   const { p, disk } = await load(id)
   if (p.status !== "applied" || !p.applied_path) throw new ApplyError("This proposal hasn't been applied.")
   if (disk.sha !== sha(p.rebuilt_skill_md ?? "")) throw new ApplyError("SKILL.md was edited after Apply. Undo would throw those edits away, so revert it by hand.")
+  takeSnapshot(`Before undoing ${p.name}`)
   if (p.previous_skill_md == null) {
     unlinkSync(p.applied_path)
     const dir = path.dirname(p.applied_path)

@@ -10,7 +10,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import { Markdown } from "@/components/markdown"
 import { SkillDiff } from "@/components/skill-diff"
 import type { ProposalDetail } from "@/lib/queries"
-import { cn } from "@/lib/utils"
+import { cn, withFrom } from "@/lib/utils"
 
 const home = (p: string) => p.replace(/^\/Users\/[^/]+/, "~")
 const fmt = (d: Date | string | null) => (d ? new Date(d).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "")
@@ -31,7 +31,7 @@ function Aside({ title, children }: { title: string; children: React.ReactNode }
   )
 }
 
-export function ProposalView({ proposal: p, findings, siblings }: ProposalDetail) {
+export function ProposalView({ proposal: p, findings, siblings, from }: ProposalDetail & { from?: string | null }) {
   const router = useRouter()
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -66,12 +66,12 @@ export function ProposalView({ proposal: p, findings, siblings }: ProposalDetail
   return (
     <div className="mx-auto w-full max-w-7xl space-y-6 px-4 py-6">
       <nav className="flex flex-wrap items-center gap-2 text-sm">
-        <Link href="/insights" className="inline-flex items-center gap-1 text-muted-foreground hover:text-foreground"><ArrowLeft className="size-3.5" />Insights</Link>
+        <Link href={withFrom("/insights", from)} className="inline-flex items-center gap-1 text-muted-foreground hover:text-foreground"><ArrowLeft className="size-3.5" />Insights</Link>
         {siblings.length > 1 && at >= 0 && (
           <div className="ml-auto flex items-center gap-1">
             <span className="mr-1 text-xs text-muted-foreground tabular-nums">{at + 1} of {siblings.length} {p.status} {isNew ? "new skills" : "updates"}</span>
-            <Button size="icon" variant="ghost" className="size-7" disabled={!prev} nativeButton={false} render={prev ? <Link href={`/insights/proposals/${prev.proposal_id}`} title={prev.name} /> : <span />}><ChevronLeft className="size-4" /></Button>
-            <Button size="icon" variant="ghost" className="size-7" disabled={!next} nativeButton={false} render={next ? <Link href={`/insights/proposals/${next.proposal_id}`} title={next.name} /> : <span />}><ChevronRight className="size-4" /></Button>
+            <Button size="icon" variant="ghost" className="size-7" disabled={!prev} nativeButton={false} render={prev ? <Link href={withFrom(`/insights/proposals/${prev.proposal_id}`, from)} title={prev.name} /> : <span />}><ChevronLeft className="size-4" /></Button>
+            <Button size="icon" variant="ghost" className="size-7" disabled={!next} nativeButton={false} render={next ? <Link href={withFrom(`/insights/proposals/${next.proposal_id}`, from)} title={next.name} /> : <span />}><ChevronRight className="size-4" /></Button>
           </div>
         )}
       </nav>

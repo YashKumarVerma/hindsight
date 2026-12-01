@@ -1,4 +1,5 @@
 import Link from "next/link"
+import { withFrom } from "@/lib/utils"
 import { notFound } from "next/navigation"
 import { GitBranch, GitFork, GitPullRequest, Folder, ShieldAlert, Sparkles } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
@@ -99,14 +100,14 @@ export default async function SessionPage(props: PageProps<"/s/[id]">) {
             <div className="flex items-center gap-2 text-xs font-medium tracking-wide text-muted-foreground uppercase">
               <Sparkles className="size-3.5" />Hindsight analysis
               <span className="font-normal normal-case">· {fmtDate(insight.analyzed_at)}</span>
-              <Link href="/insights" className="ml-auto font-normal normal-case underline underline-offset-4">all insights</Link>
+              <Link href={withFrom("/insights", `/s/${id}`)} className="ml-auto font-normal normal-case underline underline-offset-4">all insights</Link>
             </div>
             {insight.summary && <p>{insight.summary}</p>}
             {insight.findings.length > 0 && (
               <ul className="space-y-1">
                 {insight.findings.map((f) => (
                   <li key={f.finding_id} className="flex gap-2">
-                    <Badge variant="secondary" className="shrink-0">{f.skill_name}</Badge>
+                    <Badge variant="secondary" className="shrink-0" render={<Link href={withFrom(`/insights?tab=findings&skill=${encodeURIComponent(f.skill_name)}`, `/s/${id}`)} title={`All findings for ${f.skill_name}`} />}>{f.skill_name}</Badge>
                     {f.evidence_event_id ? (
                       <Link href={`/s/${id}?focus=${f.evidence_event_id}`} className="hover:underline">{f.title}</Link>
                     ) : (

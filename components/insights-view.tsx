@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { Markdown } from "@/components/markdown"
 import type { AnalysisRun, Finding, Proposal } from "@/lib/queries"
-import { cn } from "@/lib/utils"
+import { cn, withFrom } from "@/lib/utils"
 
 type Props = {
   stopNote?: string | null
@@ -21,6 +21,7 @@ type Props = {
   stats: { analyzed: number; pending: number; total_cost: number }
   initialTab?: string
   initialSkill?: string
+  from?: string | null
 }
 type Tab = "updates" | "new" | "findings" | "apply"
 type StatusFilter = "open" | "accepted" | "applied" | "dismissed" | "all"
@@ -86,14 +87,14 @@ function DiffStat({ added, removed }: { added: number; removed: number }) {
   )
 }
 
-function ProposalCard({ p }: { p: Proposal }) {
+function ProposalCard({ p, from }: { p: Proposal; from?: string | null }) {
   const isNew = p.kind === "new_skill"
   const after = p.rebuilt_skill_md ?? (isNew ? p.draft : null)
   const before = p.status === "applied" ? (p.previous_skill_md ?? "") : isNew ? "" : (p.rebuilt_base_md ?? p.disk?.text ?? "")
   const stats = useMemo(() => (after ? diffStats(before, after) : null), [before, after])
   return (
     <Link
-      href={`/insights/proposals/${p.proposal_id}`}
+      href={withFrom(`/insights/proposals/${p.proposal_id}`, from)}
       className={cn("group flex items-center gap-4 rounded-xl border bg-card p-4 transition-colors hover:border-foreground/25 hover:bg-muted/40", p.status !== "open" && "opacity-80")}
     >
       <div className="min-w-0 flex-1 space-y-1.5">
@@ -149,7 +150,7 @@ export function FindingCard({ f, onChange }: { f: Finding; onChange: () => void 
   )
 }
 
-export function InsightsView({ proposals, findings, runs, stats, initialTab, initialSkill, stopNote }: Props) {
+export function InsightsView({ proposals, findings, runs, stats, initialTab, initialSkill, stopNote, from }: Props) {
   const router = useRouter()
   const [tab, setTab] = useState<Tab>((["updates", "new", "findings", "apply"] as const).find((t) => t === initialTab) ?? "updates")
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("open")
@@ -252,13 +253,13 @@ export function InsightsView({ proposals, findings, runs, stats, initialTab, ini
 
       {tab === "updates" && (
         <div className="space-y-2">
-          {updates.map((p) => <ProposalCard key={p.proposal_id} p={p} />)}
+          {updates.map((p) => <ProposalCard key={p.proposal_id} p={p} from={from} />)}
           {updates.length === 0 && <p className="py-10 text-center text-sm text-muted-foreground">No {statusFilter === "all" ? "" : statusFilter} skill updates. Run “Refresh proposals” after analysing conversations.</p>}
         </div>
       )}
       {tab === "new" && (
         <div className="space-y-2">
-          {newSkills.map((p) => <ProposalCard key={p.proposal_id} p={p} />)}
+          {newSkills.map((p) => <ProposalCard key={p.proposal_id} p={p} from={from} />)}
           {newSkills.length === 0 && <p className="py-10 text-center text-sm text-muted-foreground">No {statusFilter === "all" ? "" : statusFilter} new-skill proposals. A workflow needs to repeat in at least two conversations to show up here.</p>}
         </div>
       )}

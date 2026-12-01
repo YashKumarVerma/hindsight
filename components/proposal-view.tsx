@@ -3,14 +3,13 @@
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useState } from "react"
-import { ArrowLeft, Check, ChevronLeft, ChevronRight, ExternalLink, FileDiff, FilePen, Loader2, RotateCcw, Undo2, X } from "lucide-react"
+import { ArrowLeft, Check, FlaskConical, ChevronLeft, ChevronRight, ExternalLink, FileDiff, FilePen, Loader2, RotateCcw, Undo2, X } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
-import { BacktestPanel } from "@/components/backtest-panel"
 import { Markdown } from "@/components/markdown"
 import { SkillDiff } from "@/components/skill-diff"
-import type { Backtest, ProposalDetail } from "@/lib/queries"
+import type { BacktestSummary, ProposalDetail } from "@/lib/queries"
 import { cn, withFrom } from "@/lib/utils"
 
 const home = (p: string) => p.replace(/^\/Users\/[^/]+/, "~")
@@ -32,7 +31,7 @@ function Aside({ title, children }: { title: string; children: React.ReactNode }
   )
 }
 
-export function ProposalView({ proposal: p, findings, siblings, backtest, from }: ProposalDetail & { backtest: Backtest | null; from?: string | null }) {
+export function ProposalView({ proposal: p, findings, siblings, backtest, from }: ProposalDetail & { backtest: BacktestSummary | null; from?: string | null }) {
   const router = useRouter()
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -107,6 +106,12 @@ export function ProposalView({ proposal: p, findings, siblings, backtest, from }
           {!applied && !missing && !isNew && after && (
             <Button size="sm" variant="ghost" onClick={() => skills("rebuild")} disabled={!!busy}>{spin("rebuild", RotateCcw)}{busy === "rebuild" ? "Rebuilding…" : "Rebuild diff"}</Button>
           )}
+          {!isNew && !applied && p.rebuilt_skill_md && (
+            <Button size="sm" variant="ghost" nativeButton={false} render={<Link href={withFrom(`/insights/proposals/${p.proposal_id}/backtest`, from)} />}>
+              <FlaskConical className="size-3.5" />Backtest
+              {backtest && <span className="text-muted-foreground">{backtest.status === "running" ? "· running" : `· ${backtest.fixed} of ${backtest.cases} fixed`}</span>}
+            </Button>
+          )}
           {p.status === "accepted" && !canApply && !missing && <span className="text-sm text-muted-foreground">{stale ? "Rebuild the diff before applying." : "Build the diff to apply it."}</span>}
           {applied && <span className="text-sm text-muted-foreground">Written to <code className="font-mono text-xs">{path}</code></span>}
         </div>
@@ -180,7 +185,6 @@ export function ProposalView({ proposal: p, findings, siblings, backtest, from }
           <p className="text-xs text-muted-foreground">Proposed {fmt(p.created_at)}{p.rebuilt_at && !isNew ? ` · diff built ${fmt(p.rebuilt_at)}` : ""}</p>
         </aside>
       </div>
-      {!isNew && !applied && p.rebuilt_skill_md && <BacktestPanel proposalId={String(p.proposal_id)} initial={backtest} rebuiltAt={p.rebuilt_at ? String(p.rebuilt_at) : null} />}
     </div>
   )
 }

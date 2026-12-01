@@ -590,6 +590,15 @@ export type Backtest = {
   started_at: Date; finished_at: Date | null; cases: BacktestCase[]
 }
 
+export type BacktestSummary = { status: string; cases: number; fixed: number }
+export async function getBacktestSummary(proposalId: string): Promise<BacktestSummary | null> {
+  const [b] = await q<BacktestSummary>(`
+    SELECT b.status, count(c.*)::int AS cases, count(c.*) FILTER (WHERE c.verdict = 'fixed')::int AS fixed
+    FROM claude.backtests b LEFT JOIN claude.backtest_cases c USING (backtest_id)
+    WHERE b.backtest_id = (SELECT max(backtest_id) FROM claude.backtests WHERE proposal_id = $1) GROUP BY b.backtest_id, b.status`, [proposalId])
+  return b ?? null
+}
+
 // The latest backtest of a proposal, with its cases.
 export async function getBacktest(proposalId: string): Promise<Backtest | null> {
   const [b] = await q<Omit<Backtest, "cases">>(`

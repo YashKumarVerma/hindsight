@@ -5,12 +5,13 @@ import { useEffect, useState } from "react"
 import { ExternalLink, FlaskConical, Loader2, Square } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { Markdown } from "@/components/markdown"
 import type { Backtest, BacktestCase, BacktestReplay, BacktestStep } from "@/lib/queries"
 import { cn } from "@/lib/utils"
 
-type Estimate = { estimate_usd: number; runs: number; cases: { finding: number; title: string }[]; skipped: { finding_id: number; why: string }[] }
+type Estimate = { estimate_usd: number; runs: number; available: number; cases: { finding: number; title: string }[]; skipped: { finding_id: number; why: string }[] }
 
 const usd = (v: number) => `$${v.toFixed(2)}`
 const VERDICT = {
@@ -73,6 +74,7 @@ function CaseCard({ c }: { c: BacktestCase }) {
 export function BacktestPanel({ proposalId, initial, rebuiltAt }: { proposalId: string; initial: Backtest | null; rebuiltAt: string | null }) {
   const [b, setB] = useState(initial)
   const [estimate, setEstimate] = useState<Estimate | null>(null)
+  const [count, setCount] = useState(5)
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const running = b?.status === "running"
@@ -85,6 +87,19 @@ export function BacktestPanel({ proposalId, initial, rebuiltAt }: { proposalId: 
     }, 3000)
     return () => clearInterval(t)
   }, [running, proposalId])
+
+  // The estimate follows the number of conversations; no Claude calls, it only reads the archive.
+  useEffect(() => {
+    if (running) return
+    let live = true
+    const t = setTimeout(async () => {
+      const r = await fetch("/api/backtest", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "estimate", proposal_id: proposalId, conversations: count }) })
+      const j = await r.json().catch(() => ({}))
+      if (!live) return
+      if (r.ok) { setEstimate(j); setError(null) } else setError(j.error ?? "Couldn't estimate.")
+    }, 400)
+    return () => { live = false; clearTimeout(t) }
+  }, [count, running, proposalId])
 
   async function post(label: string, body: object) {
     setBusy(label)
@@ -102,39 +117,39 @@ export function BacktestPanel({ proposalId, initial, rebuiltAt }: { proposalId: 
   const outdated = b && rebuiltAt && new Date(rebuiltAt) > new Date(b.started_at)
 
   return (
-    <section className="space-y-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <h3 className="text-lg font-semibold">Backtest</h3>
-        <p className="min-w-0 basis-full text-sm text-muted-foreground sm:flex-1 sm:basis-auto">
-          Replays the step before each finding, once with the current SKILL.md and once with this one, then Claude judges whether the finding is handled. Tools never run.
-        </p>
-        {!running && !estimate && (
-          <Button size="sm" variant="outline" disabled={!!busy} onClick={async () => setEstimate(await post("estimate", { action: "estimate", proposal_id: proposalId }))}>
-            {busy === "estimate" ? <Loader2 className="size-3.5 animate-spin" /> : <FlaskConical className="size-3.5" />}{b ? "Backtest again" : "Backtest"}
-          </Button>
-        )}
-        {running && (
+    <section className="space-y-4">
+      <p className="max-w-3xl text-sm text-muted-foreground">
+        Replays the step before each finding in your past conversations, once with the current SKILL.md and once with this one, then Claude judges whether the finding is handled. One case per conversation: its most confident finding. Tools never run.
+      </p>
+
+      {running ? (
+        <div className="flex flex-wrap items-center gap-3 rounded-lg border bg-muted/30 p-3 text-sm">
+          <Loader2 className="size-3.5 animate-spin" />
+          <span className="min-w-0 flex-1">{b!.cases_done} of {b!.cases_total ?? "…"} conversations replayed · {usd(b!.cost_usd)} so far</span>
           <Button size="sm" variant="outline" disabled={!!busy} onClick={async () => { if (await post("stop", { action: "stop", backtest_id: b!.backtest_id })) refresh() }}>
             <Square className="size-3.5" />Stop
           </Button>
-        )}
-      </div>
-
-      {estimate && (
+        </div>
+      ) : (
         <div className="flex flex-wrap items-center gap-3 rounded-lg border bg-muted/30 p-3 text-sm">
-          <span className="min-w-0 flex-1">
-            {estimate.cases.length
-              ? <>Replays {estimate.cases.length} finding{estimate.cases.length === 1 ? "" : "s"}, {estimate.runs} times with each version, about <strong>{usd(estimate.estimate_usd)}</strong> of your plan.{estimate.skipped.length > 0 && ` ${estimate.skipped.length} skipped.`}</>
+          <label className="flex items-center gap-2">
+            Conversations
+            <Input type="number" min={1} max={estimate?.available || 100} value={count} className="h-8 w-20"
+              onChange={(e) => setCount(Math.max(1, Math.min(Number(e.target.value) || 1, estimate?.available || 100)))} />
+          </label>
+          <span className="order-1 min-w-0 basis-full text-muted-foreground sm:order-none sm:basis-0 sm:flex-1">
+            {!estimate ? "Estimating…"
+              : estimate.cases.length ? <>{estimate.cases.length} of {estimate.available} conversation{estimate.available === 1 ? "" : "s"} with a finding, {estimate.runs} replays of each version, about <strong className="text-foreground">{usd(estimate.estimate_usd)}</strong> of your plan</>
               : "None of this proposal's findings can be replayed."}
           </span>
-          {estimate.cases.length > 0 && (
-            <Button size="sm" disabled={!!busy} onClick={async () => { if (await post("start", { action: "start", proposal_id: proposalId })) { setEstimate(null); refresh() } }}>
-              {busy === "start" && <Loader2 className="size-3.5 animate-spin" />}Run backtest
-            </Button>
-          )}
-          <Button size="sm" variant="ghost" onClick={() => setEstimate(null)}>Cancel</Button>
-          {estimate.skipped.length > 0 && (
-            <ul className="basis-full text-xs text-muted-foreground">{estimate.skipped.map((s) => <li key={s.finding_id}>Finding {s.finding_id}: {s.why}.</li>)}</ul>
+          <Button size="sm" className="ml-auto sm:ml-0" disabled={!!busy || !estimate?.cases.length} onClick={async () => { if (await post("start", { action: "start", proposal_id: proposalId, conversations: count })) refresh() }}>
+            {busy === "start" ? <Loader2 className="size-3.5 animate-spin" /> : <FlaskConical className="size-3.5" />}{b ? "Backtest again" : "Run backtest"}
+          </Button>
+          {estimate && estimate.skipped.length > 0 && (
+            <details className="order-2 basis-full text-xs text-muted-foreground sm:order-none">
+              <summary className="cursor-pointer">{estimate.skipped.length} finding{estimate.skipped.length === 1 ? "" : "s"} can&apos;t be replayed</summary>
+              <ul className="mt-1 space-y-0.5">{estimate.skipped.map((s) => <li key={s.finding_id}>Finding {s.finding_id}: {s.why}.</li>)}</ul>
+            </details>
           )}
         </div>
       )}
@@ -143,9 +158,7 @@ export function BacktestPanel({ proposalId, initial, rebuiltAt }: { proposalId: 
       {b && (
         <>
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
-            {running ? (
-              <span className="inline-flex items-center gap-2"><Loader2 className="size-3.5 animate-spin" />{b.cases_done} of {b.cases_total ?? "…"} findings replayed · {usd(b.cost_usd)} so far</span>
-            ) : (
+            {!running && (
               <>
                 <span><strong className="text-emerald-700 dark:text-emerald-400">{n("fixed")}</strong> fixed</span>
                 <span><strong className="text-red-700 dark:text-red-400">{n("not_fixed")}</strong> not fixed</span>
@@ -157,7 +170,15 @@ export function BacktestPanel({ proposalId, initial, rebuiltAt }: { proposalId: 
             )}
           </div>
           {b.status === "failed" && <p className="text-sm text-destructive">{b.error}</p>}
-          {b.status === "stopped" && <p className="text-sm text-muted-foreground">Stopped after {b.cases_done} finding{b.cases_done === 1 ? "" : "s"}.</p>}
+          {!running && b.cases.some((c) => !c.verdict && c.candidate.some((r) => !r.error)) && (
+            <p className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+              Some verdicts failed, but their replays are saved.
+              <Button size="sm" variant="outline" disabled={!!busy} onClick={async () => { if (await post("rejudge", { action: "rejudge", backtest_id: b.backtest_id })) setTimeout(refresh, 60_000) }}>
+                {busy === "rejudge" && <Loader2 className="size-3.5 animate-spin" />}Judge again
+              </Button>
+            </p>
+          )}
+          {b.status === "stopped" && <p className="text-sm text-muted-foreground">Stopped after {b.cases_done} conversation{b.cases_done === 1 ? "" : "s"}.</p>}
           {outdated && <p className="text-sm text-amber-700 dark:text-amber-400">The diff was rebuilt after this backtest, so it tested an older version.</p>}
           {b.cases.length > 0 && <ul className="space-y-2">{b.cases.map((c) => <CaseCard key={c.finding_id} c={c} />)}</ul>}
         </>

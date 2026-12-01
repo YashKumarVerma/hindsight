@@ -81,11 +81,11 @@ Hindsight writes to `~/.claude/skills` when you Apply a proposal, so it keeps ve
 
 ## Backtesting a skill change
 
-A skill update's page has a Backtest section. It replays your past conversations at each finding, once with the current SKILL.md and once with the proposed one, and Claude judges whether the finding is handled (fixed, not fixed or unclear, and whether the new text made anything worse). Backtest shows which findings it would replay and roughly what it costs before anything runs.
+A skill update's page has a Backtest button, which opens `/insights/proposals/<id>/backtest`. Pick how many conversations to replay; each one contributes its most confident finding. It replays each at the finding, once with the current SKILL.md and once with the proposed one, and Claude judges whether the finding is handled (fixed, not fixed or unclear, and whether the new text made anything worse). The estimate updates as you change the number, before anything runs.
 
 A replay is a copy of the conversation up to the step before the finding's evidence (the step you reacted to when the evidence is your correction), with the skill's text swapped in where it loaded, continued with `claude -p --resume` from the conversation's own folder. No tool ever runs: a hook refuses every call and ends the replay, so a replay is Claude's next reply and the tool calls it asked for. User and project settings, hooks and MCP servers aren't loaded, and the temporary session file is deleted afterwards (and skipped by the sync). Each version is replayed twice by default.
 
-From the terminal: `npm run backtest -- --proposal <id> --dry-run` (cases and estimate), then without `--dry-run`; `--findings 1,2`, `--limit 5`, `--runs 2`.
+From the terminal: `npm run backtest -- --proposal <id> --dry-run` (cases and estimate), then without `--dry-run`; `--conversations 5`, `--findings 1,2`, `--runs 2`.
 
 Limits: one reply per replay, so a finding that only shows several steps later comes back unclear. Findings whose skill text was compacted away before the evidence, or that happened in a subagent, are skipped.
 

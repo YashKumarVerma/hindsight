@@ -1,6 +1,7 @@
 // Backtest a skill_update proposal: replay past conversations from just before each finding's evidence, once with the current
 // SKILL.md and once with the proposed one, then have Claude judge whether the finding is handled. No tool runs.
-//   node scripts/backtest.ts --proposal <id> [--findings 1,2] [--limit 5] [--runs 2] [--dry-run] [--backtest <id>]
+//   node scripts/backtest.ts --proposal <id> [--conversations 5] [--findings 1,2] [--runs 2] [--dry-run] [--backtest <id>]
+// One case per conversation: its most confident finding that can be replayed.
 // A replay rebuilds the conversation from claude.events up to the cut, with the skill's text swapped in where it loaded, writes it
 // as a session file, and continues it with `claude -p --resume`, sending the cut line (a prompt, the skill's text, or a tool result)
 // as the next message. It stops after Claude's first reply: its text and the tool calls it asked for, which a hook refuses.
@@ -102,7 +103,8 @@ async function buildCase(f: Finding): Promise<Case | string> {
 // permissions bypassed). User and project settings, hooks, plugins and MCP servers aren't loaded.
 const STOP = "Backtest replay: tools are disabled."
 const HOOK_OUT = JSON.stringify({ continue: false, stopReason: STOP, hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: STOP } })
-const BLOCK_ALL = JSON.stringify({ hooks: { PreToolUse: [{ matcher: "*", hooks: [{ type: "command", command: `echo '${HOOK_OUT}'` }] }] } })
+// No attribution settings, else Claude Code adds a commit-attribution reminder on resume and replies answer that instead.
+const BLOCK_ALL = JSON.stringify({ includeCoAuthoredBy: false, attribution: { commit: "", pr: "" }, hooks: { PreToolUse: [{ matcher: "*", hooks: [{ type: "command", command: `echo '${HOOK_OUT}'` }] }] } })
 
 // A replay killed before its cleanup leaves a session file; remove those before they're mistaken for conversations.
 function sweepForks() {
@@ -183,28 +185,39 @@ const show = (steps: Step[], max = 6000) => {
 }
 const CUT = { skill_load: "The skill had just loaded.", prompt: "The user had just written:", tool_result: "A tool had just returned:" }
 
-async function judge(c: Case, control: Replay[], candidate: Replay[]): Promise<{ v: Verdict; cost: number }> {
+type JudgeInput = Pick<Case, "kind" | "title" | "detail" | "evidence_quote" | "cut_kind" | "original"> & { cutText: string }
+const judgeInput = (c: Case): JudgeInput => ({ ...c, cutText: text(c.cut.message?.content) })
+
+// One retry: the replays it judges are the expensive part, so a failed verdict is worth a second try.
+async function judge(c: JudgeInput, control: Replay[], candidate: Replay[]): Promise<{ v: Verdict; cost: number }> {
+  try { return await judgeOnce(c, control, candidate) } catch { return await judgeOnce(c, control, candidate) }
+}
+
+async function judgeOnce(c: JudgeInput, control: Replay[], candidate: Replay[]): Promise<{ v: Verdict; cost: number }> {
   const system = "You evaluate a change to a Claude Code skill (SKILL.md). A past conversation was replayed up to one point, with the current skill and with the proposed one, and Claude's next reply was recorded each time. Tools were disabled, so a reply ends at the first tool calls it asks for; judge from what it says and which calls it asks for, with their inputs. Replays resume an old session, so a reply may mention re-checking state or a session being cut off; that is the same for both and not a fault."
   const runs = (label: string, rs: Replay[]) => rs.map((r, i) => `### ${label}, run ${i + 1}\n${r.error ? `(failed: ${r.error})` : show(r.steps)}`).join("\n\n")
   const prompt = [
     `## The finding (what went wrong in the real conversation)\nKind: ${c.kind}\n${c.title}\n${c.detail ?? ""}${c.evidence_quote ? `\nEvidence: "${c.evidence_quote}"` : ""}`,
-    `## Where the replay starts\n${CUT[c.cut_kind]}${c.cut_kind === "skill_load" ? "" : `\n${text(c.cut.message?.content).slice(0, 3000)}`}`,
+    `## Where the replay starts\n${CUT[c.cut_kind]}${c.cut_kind === "skill_load" ? "" : `\n${c.cutText.slice(0, 3000)}`}`,
     `## What Claude did in the real conversation from there\n${show(c.original, 4000)}`,
     runs("Current skill", control), runs("Proposed skill", candidate),
     "Is the finding handled by the proposed skill's replies (fixed), still present (not_fixed), or impossible to tell from one reply (unclear)? Flag a regression if the proposed replies are worse in another way.",
   ].join("\n\n")
   const args = ["-p", "--model", process.env.ANALYSIS_MODEL ?? "claude-opus-5-5", "--output-format", "json", "--tools", "", "--no-session-persistence",
     "--setting-sources", "", "--strict-mcp-config", "--system-prompt", system, "--json-schema", JSON.stringify(VERDICT)]
-  const out = await new Promise<string>((resolve, reject) => {
-    const child = spawn(CLAUDE, args, { stdio: ["pipe", "pipe", "pipe"] })
-    let s = ""
-    child.stdout.on("data", (d) => (s += d))
+  // Its own folder: the app runs this script from .next/standalone, which a rebuild deletes mid-run.
+  const { out, err, code } = await new Promise<{ out: string; err: string; code: number | null }>((resolve, reject) => {
+    const child = spawn(CLAUDE, args, { cwd: homedir(), stdio: ["pipe", "pipe", "pipe"] })
+    let out = "", err = ""
+    child.stdout.on("data", (d) => (out += d))
+    child.stderr.on("data", (d) => (err += d))
     child.on("error", reject)
-    child.on("close", () => resolve(s))
+    child.on("close", (code) => resolve({ out, err, code }))
     child.stdin.end(prompt)
   })
-  const r = JSON.parse(out || "{}")
-  if (r.is_error || !r.structured_output) throw new Error(`The judge call failed: ${r.result ?? out.slice(-300)}`)
+  let r: { is_error?: boolean; structured_output?: Verdict; result?: string; total_cost_usd?: number } = {}
+  try { r = JSON.parse(out) } catch { /* reported below */ }
+  if (r.is_error || !r.structured_output) throw new Error(`The judge call failed: ${(r.result ?? err.trim().slice(-300)) || `claude exited ${code}`}`)
   return { v: r.structured_output, cost: r.total_cost_usd ?? 0 }
 }
 
@@ -212,17 +225,35 @@ async function judge(c: Case, control: Replay[], candidate: Replay[]): Promise<{
 const flag = (n: string) => { const i = process.argv.indexOf(`--${n}`); return i > 0 ? process.argv[i + 1] : undefined }
 const proposalId = Number(flag("proposal"))
 const runs = Math.max(1, Math.min(Number(flag("runs") ?? 2), 5))
-const limit = Number(flag("limit") ?? 5)
+const limit = Math.max(1, Number(flag("conversations") ?? 5))
 const only = flag("findings")?.split(",").map(Number)
 const dry = process.argv.includes("--dry-run")
 let backtestId = Number(flag("backtest")) || null
+const rejudge = Number(flag("rejudge")) || null
+
+// --rejudge <backtest id>: judge again the cases whose replays finished but whose verdict failed. Costs only the judge calls.
+async function rejudgeCases(id: number) {
+  const rows = await q<JudgeInput & { finding_id: number; prompt: string | null; control: Replay[]; candidate: Replay[]; cost_usd: number }>(`
+    SELECT c.finding_id::int, f.kind::text, f.title, f.detail, f.evidence_quote, c.cut_kind, c.original, c.prompt, c.control, c.candidate, c.cost_usd::float
+    FROM claude.backtest_cases c JOIN claude.skill_findings f USING (finding_id)
+    WHERE c.backtest_id = $1 AND c.verdict IS NULL AND EXISTS (SELECT 1 FROM jsonb_array_elements(c.candidate) r WHERE r->'error' IS NULL)`, [id])
+  for (const r of rows) {
+    try {
+      const { v, cost } = await judge({ ...r, cutText: r.prompt ?? "" }, r.control, r.candidate)
+      await q(`UPDATE claude.backtest_cases SET verdict = $3, regression = $4, reason = $5, error = NULL, cost_usd = cost_usd + $6 WHERE backtest_id = $1 AND finding_id = $2`,
+        [id, r.finding_id, v.verdict, v.regression, v.reason, cost])
+      await q(`UPDATE claude.backtests SET cost_usd = cost_usd + $2 WHERE backtest_id = $1`, [id, cost])
+      console.log(`#${r.finding_id}: ${v.verdict}. ${v.reason}`)
+    } catch (e) { console.log(`#${r.finding_id}: ${(e as Error).message}`) }
+  }
+}
 
 async function plan(proposal: number, max: number, findingIds?: number[]) {
   const [p] = await q<{ name: string; md: string | null; base: string | null; finding_ids: string[] }>(`
     SELECT name, rebuilt_skill_md AS md, rebuilt_base_md AS base, finding_ids FROM claude.skill_proposals WHERE proposal_id = $1 AND kind = 'skill_update'`, [proposal])
-  if (!p) throw new Error("Usage: node scripts/backtest.ts --proposal <id of a skill update> [--findings 1,2] [--limit 5] [--runs 2] [--dry-run]")
+  if (!p) throw new Error("Usage: node scripts/backtest.ts --proposal <id of a skill update> [--conversations 5] [--findings 1,2] [--runs 2] [--dry-run]")
   if (!p.md || !p.base) throw new Error("This proposal has no rebuilt SKILL.md yet. Open it in Insights so it's rebuilt, then backtest.")
-  // Most confident first, one per moment, so five cases are five different points in your conversations.
+  // Most confident first; a conversation whose best finding can't be replayed falls through to its next one.
   const findings = await q<Finding>(`
     SELECT f.finding_id::int, f.session_id::text, f.title, f.kind::text, f.detail, f.evidence_quote, si.skill_body_event_id::text, f.evidence_event_id::text
     FROM claude.skill_findings f LEFT JOIN claude.skill_invocations si USING (skill_invocation_id)
@@ -233,24 +264,25 @@ async function plan(proposal: number, max: number, findingIds?: number[]) {
   const seen = new Set<string>()
   for (const f of findings) {
     if (cases.length >= max) break
+    if (seen.has(f.session_id)) continue
     if (!f.skill_body_event_id) { skipped.push({ finding_id: f.finding_id, why: "the conversation has no record of where the skill loaded" }); continue }
     const c = await buildCase(f)
     if (typeof c === "string") { skipped.push({ finding_id: f.finding_id, why: c }); continue }
-    const key = `${c.transcript_id}:${c.cut_line}`
-    if (seen.has(key)) { skipped.push({ finding_id: f.finding_id, why: "same moment as another finding" }); continue }
-    seen.add(key)
+    seen.add(c.session_id)
     cases.push(c)
   }
   // Per case: one full read per variant, cache reads for the repeats, and the judge.
   const estimate = cases.reduce((a, c) => a + (c.chars + BASE_CHARS) * USD_PER_CHAR * (2 + 0.2 * (runs - 1)) + 20_000 * USD_PER_CHAR, 0)
-  return { p, cases, skipped, estimate }
+  const available = new Set(findings.filter((f) => f.skill_body_event_id).map((f) => f.session_id)).size
+  return { p, cases, skipped, estimate, available }
 }
 
 try {
+  if (rejudge) { await rejudgeCases(rejudge); process.exit(0) }
   sweepForks()
-  const { p, cases, skipped, estimate } = await plan(proposalId, limit, only)
+  const { p, cases, skipped, estimate, available } = await plan(proposalId, limit, only)
   if (dry) {
-    console.log(JSON.stringify({ proposal: proposalId, skill: p.name, runs, estimate_usd: Number(estimate.toFixed(2)),
+    console.log(JSON.stringify({ proposal: proposalId, skill: p.name, runs, available, estimate_usd: Number(estimate.toFixed(2)),
       cases: cases.map((c) => ({ finding: c.finding_id, title: c.title, session: c.session_id, cut: `${c.cut_kind} at line ${c.cut_line}`, chars: c.chars, model: c.model })), skipped }, null, 2))
   } else {
     if (!cases.length) throw new Error(`None of this proposal's findings can be replayed: ${skipped.map((s) => `#${s.finding_id} ${s.why}`).join("; ")}`)
@@ -266,7 +298,7 @@ try {
       let verdict: Verdict | null = null, judgeCost = 0, error: string | null = null
       if (control.every((r) => r.error) || candidate.every((r) => r.error)) error = [...control, ...candidate].find((r) => r.error)!.error!
       else {
-        try { ({ v: verdict, cost: judgeCost } = await judge(c, control, candidate)) } catch (e) { error = (e as Error).message }
+        try { ({ v: verdict, cost: judgeCost } = await judge(judgeInput(c), control, candidate)) } catch (e) { error = (e as Error).message }
       }
       const cost = [...control, ...candidate].reduce((a, r) => a + r.cost, judgeCost)
       total += cost

@@ -4,7 +4,7 @@ Next.js app over a Postgres copy of Claude Code transcripts. It browses conversa
 
 ## Layout
 
-- `app/`: routes. `/` Dashboard (stats and charts), `/conversations` list, `/s/[id]` one conversation, `/insights` (+ `/insights/proposals/[id]`), `/analysis` (+ `/analysis/runs/[id]`), `/runs` sync history. `app/api/*` for the actions.
+- `app/`: routes. `/` Dashboard (stats and charts), `/conversations` list, `/s/[id]` one conversation, `/skills` (every skill on disk with usage), `/insights` (+ `/insights/proposals/[id]`), `/analysis` (+ `/analysis/runs/[id]`), `/runs` sync history. `app/api/*` for the actions.
 - `lib/queries.ts`: all SQL reads. `lib/skills.ts`: reads and writes `~/.claude/skills/*/SKILL.md` (Apply and Undo). `lib/skill-snapshots.ts`: versions of `~/.claude/skills`; anything new that writes there must call `takeSnapshot()` first. `lib/db.ts`: pool and `q()`.
 - `scripts/db-server.ts`: the built-in database server. `lib/local-db.ts`: which database, starting the built-in one, `tryLock`.
 - `scripts/analyze.ts`: the analyser (`sessions`, `synthesize`, `rebuild`, `limits`), run with plain `node`. `scripts/ingest.ts`: the sync (`npm run ingest`); both are spawned by the app with `process.execPath`.

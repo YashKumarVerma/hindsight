@@ -119,3 +119,18 @@ export function restoreSnapshot(id: string) {
   }
   return { before: before.id, changes }
 }
+
+// The description from SKILL.md frontmatter, including folded (>) and multi-line values.
+export function describe(text: string): string | null {
+  const m = /^---\r?\n([\s\S]*?)\r?\n---/.exec(text)
+  if (!m) return null
+  let key = "", desc = ""
+  for (const line of m[1].split(/\r?\n/)) {
+    const kv = /^([\w-]+):\s*(.*)$/.exec(line)
+    if (kv) {
+      key = kv[1]
+      if (key === "description") desc = /^[|>][-+]?$/.test(kv[2]) ? "" : kv[2]
+    } else if (key === "description" && /^\s/.test(line)) desc += " " + line.trim()
+  }
+  return desc.trim().replace(/^(["'])([\s\S]*)\1$/, "$2") || null
+}

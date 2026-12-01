@@ -13,14 +13,14 @@ import { cn } from "@/lib/utils"
 
 const n = (v: number) => v.toLocaleString()
 const pct = (a: number, b: number) => (b ? `${((a / b) * 100).toFixed(a / b < 0.1 ? 1 : 0)}%` : "—")
-const ago = (d: Date | string | null, now: number) => {
+export const ago = (d: Date | string | null, now: number) => {
   if (!d) return "—"
   const h = (now - new Date(d).getTime()) / 3_600_000
   return h < 1 ? "just now" : h < 24 ? `${Math.round(h)} h ago` : `${Math.round(h / 24)} d ago`
 }
 const toolLabel = (name: string) => name.replace(/^mcp__(claude_ai_)?/, "").replace(/__/g, " › ")
 
-function Stat({ label, value, sub }: { label: string; value: React.ReactNode; sub?: React.ReactNode }) {
+export function Stat({ label, value, sub }: { label: string; value: React.ReactNode; sub?: React.ReactNode }) {
   return (
     <div className="min-w-0 rounded-xl border bg-card p-4">
       <div className="text-xs text-muted-foreground">{label}</div>
@@ -59,7 +59,7 @@ function Fold({ summary, examples, className, open: initial = false }: { summary
   )
 }
 
-function Spark({ daily }: { daily: number[] }) {
+export function Spark({ daily }: { daily: number[] }) {
   const max = Math.max(1, ...daily)
   return (
     <div className="flex h-5 w-24 items-end gap-px" title={`Last ${daily.length} days`}>

@@ -40,9 +40,9 @@ function Segmented<T extends string | number>({ value, options, onChange, render
   )
 }
 
-function Card({ icon: Icon, title, description, children }: { icon: typeof Gauge; title: string; description: string; children: React.ReactNode }) {
+function Card({ icon: Icon, title, description, children, id }: { icon: typeof Gauge; title: string; description: string; children: React.ReactNode; id?: string }) {
   return (
-    <section className="rounded-xl border bg-card">
+    <section id={id} className="scroll-mt-4 rounded-xl border bg-card">
       <header className="flex gap-3 border-b px-5 py-4">
         <Icon className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
         <div>
@@ -266,7 +266,7 @@ function SkillSnapshotsCard({ skills }: { skills: SkillsInfo }) {
   }
 
   return (
-    <Card icon={History} title="Skill snapshots" description="Versions of your skills folder. Taken when Hindsight starts and before every Apply or Undo, so you can always go back.">
+    <Card id="skill-snapshots" icon={History} title="Skill snapshots" description="Versions of your skills folder. Taken when Hindsight starts and before every Apply or Undo, so you can always go back.">
       <Row title="Snapshot now" hint={<>Covers <span className="font-mono text-xs">{skills.dir}</span>, following symlinked skills. Stored in <span className="font-mono text-xs">{skills.store}</span>. If Hindsight won&apos;t start, <span className="font-mono text-xs">npm run skills -- list</span> and <span className="font-mono text-xs">restore &lt;id&gt;</span> do the same from a terminal.</>}
         control={<Button size="sm" disabled={busy} onClick={() => post({ action: "snapshot" })}>{busy && <Loader2 className="size-3.5 animate-spin" />}Snapshot</Button>}>
         {message && <p className={cn("flex items-start gap-1.5 text-sm", { ok: "text-emerald-700 dark:text-emerald-400", error: "text-destructive", muted: "text-muted-foreground" }[message.tone])}>

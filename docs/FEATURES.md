@@ -140,6 +140,7 @@ Your Claude Code history in Postgres, browsable and searchable, plus a "meta Cla
 | Proposal review page | Title, summary, full-width diff, evidence sidebar with quotes linked to the exact message, previous/next | Same · [demo](http://hindsight.localhost:3100/demo#proposal-update) | 2026-11-26 |
 | Accept → Apply → Undo | Writes `~/.claude/skills/<name>/SKILL.md`; Undo restores the previous file | Apply changes tab · [demo](http://hindsight.localhost:3100/demo#apply) | 2026-11-26 |
 | Compact proposal cards | `+N −M` diff stat per card | `/insights` · [demo](http://hindsight.localhost:3100/demo#insights) | 2026-11-26 |
+| Skills dashboard | `/skills` (sidebar Skills, `:skills`): a card per skill in `~/.claude/skills` with its description, times loaded (all time, 30 days, by you), sparkline, last conversation, files and size, open findings, proposals and versions. Filter (used, never used, open findings), sort, search; plugin, project, built-in and removed skills Claude used in a table below | `/skills` sorted by Most used, then Never used · [demo](http://hindsight.localhost:3100/demo#skills-dashboard) | 2026-12-01 |
 | Skill snapshots | Versions of `~/.claude/skills` (symlinked skills followed): taken when Hindsight starts, before every Apply and Undo, and on demand. Restore any one from Settings; what was there is snapshotted first, so a restore can be undone. Unchanged files are stored once. `npm run skills -- list / restore <id>` works when the app won't start | `/settings` Skill snapshots card · [demo](http://hindsight.localhost:3100/demo#skill-snapshots) | 2026-12-01 |
 
 | Edge case | Handling | How to see it |
@@ -149,6 +150,8 @@ Your Claude Code history in Postgres, browsable and searchable, plus a "meta Cla
 | New skill name already exists | Never overwrites | — |
 | Skill name tries to leave the skills folder | Name regex plus realpath check | — |
 | Undo after you edited the applied file | Refused, so your edits aren't lost | Apply, edit, Undo · [demo](http://hindsight.localhost:3100/demo#applied) |
+| SKILL.md without frontmatter at the top | Card says so in red: Claude Code can't read its description, so it never knows when to use it | `/skills`, a skill whose SKILL.md starts with a heading |
+| Symlinked skills and loose `.md` files | Symlinks followed (link icon shows the target); folders without SKILL.md and loose files aren't skills, so they're left out | `/skills`, hover the link icon |
 | Skills changed outside Hindsight, then something breaks | Restore an older snapshot; new skill folders since then are removed, symlinked skills are written through to their repos, file modes kept. A snapshot with nothing changed isn't duplicated | Settings › Skill snapshots, Restore |
 | Rebuild drops the frontmatter or half the file | Rejected | — |
 | Symlinked skill | Written at the real path in its target repo | Apply a symlinked skill |

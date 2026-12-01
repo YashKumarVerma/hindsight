@@ -636,3 +636,41 @@ CREATE TABLE IF NOT EXISTS claude.settings (
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 COMMENT ON TABLE claude.settings IS 'Settings from the Hindsight Settings page. key ''app'' holds one JSON object (see lib/settings-schema.ts); missing fields use the defaults there. Read by the app, the analyser and db/install-nightly.sh (nightly time).';
+
+CREATE TABLE IF NOT EXISTS claude.backtests (
+  backtest_id   bigserial PRIMARY KEY,
+  proposal_id   bigint NOT NULL REFERENCES claude.skill_proposals ON DELETE CASCADE,
+  status        text NOT NULL DEFAULT 'running',
+  runs          int NOT NULL,
+  cases_total   int,
+  cases_done    int NOT NULL DEFAULT 0,
+  skipped       jsonb NOT NULL DEFAULT '[]',
+  estimate_usd  numeric(10,4),
+  cost_usd      numeric(10,4) NOT NULL DEFAULT 0,
+  pid           int,
+  error         text,
+  started_at    timestamptz NOT NULL DEFAULT now(),
+  finished_at   timestamptz
+);
+CREATE INDEX IF NOT EXISTS backtests_proposal_idx ON claude.backtests (proposal_id, backtest_id DESC);
+COMMENT ON TABLE claude.backtests IS 'A replay of a skill_update proposal against its findings (scripts/backtest.ts). status: running, done, failed.';
+
+CREATE TABLE IF NOT EXISTS claude.backtest_cases (
+  backtest_id    bigint NOT NULL REFERENCES claude.backtests ON DELETE CASCADE,
+  finding_id     bigint NOT NULL REFERENCES claude.skill_findings ON DELETE CASCADE,
+  session_id     uuid NOT NULL,
+  cut_line       int NOT NULL,
+  cut_event_id   bigint,
+  cut_kind       text NOT NULL,
+  prompt         text,
+  original       jsonb NOT NULL,
+  control        jsonb NOT NULL,
+  candidate      jsonb NOT NULL,
+  verdict        text,
+  regression     boolean,
+  reason         text,
+  error          text,
+  cost_usd       numeric(10,4),
+  PRIMARY KEY (backtest_id, finding_id)
+);
+COMMENT ON TABLE claude.backtest_cases IS 'One finding replayed from cut_line (cut_kind: skill_load, prompt or tool_result): original = what Claude did after the cut; control / candidate = replies with the current and proposed SKILL.md ([{steps, cost, error}] per run); verdict fixed | not_fixed | unclear.';

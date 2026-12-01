@@ -576,3 +576,30 @@ export async function getActivity(): Promise<Activity> {
   ])
   return { tz: tz(), daily, punch, tokens, words, lines, models, projects, biggest: biggest ?? null, busiest_tools: busiest_tools ?? null }
 }
+
+export type BacktestStep = { text?: string; tool?: string; input?: unknown }
+export type BacktestReplay = { steps: BacktestStep[]; cost: number; error?: string }
+export type BacktestCase = {
+  finding_id: string; title: string; session_id: string; session_title: string; cut_event_id: string | null; cut_kind: "skill_load" | "prompt" | "tool_result"
+  prompt: string | null; original: BacktestStep[]; control: BacktestReplay[]; candidate: BacktestReplay[]
+  verdict: "fixed" | "not_fixed" | "unclear" | null; regression: boolean | null; reason: string | null; error: string | null; cost_usd: number | null
+}
+export type Backtest = {
+  backtest_id: number; status: "running" | "done" | "failed" | "stopped"; runs: number; cases_total: number | null; cases_done: number
+  skipped: { finding_id: number; why: string }[]; estimate_usd: number | null; cost_usd: number; error: string | null
+  started_at: Date; finished_at: Date | null; cases: BacktestCase[]
+}
+
+// The latest backtest of a proposal, with its cases.
+export async function getBacktest(proposalId: string): Promise<Backtest | null> {
+  const [b] = await q<Omit<Backtest, "cases">>(`
+    SELECT backtest_id::int, status, runs, cases_total, cases_done, skipped, estimate_usd::float, cost_usd::float, error, started_at, finished_at
+    FROM claude.backtests WHERE proposal_id = $1 ORDER BY backtest_id DESC LIMIT 1`, [proposalId])
+  if (!b) return null
+  const cases = await q<BacktestCase>(`
+    SELECT c.finding_id::text, f.title, c.session_id::text, coalesce(nullif(s.custom_title, ''), s.ai_title, 'Untitled') AS session_title,
+           c.cut_event_id::text, c.cut_kind, c.prompt, c.original, c.control, c.candidate, c.verdict, c.regression, c.reason, c.error, c.cost_usd::float
+    FROM claude.backtest_cases c JOIN claude.skill_findings f USING (finding_id) LEFT JOIN claude.sessions s ON s.session_id = c.session_id
+    WHERE c.backtest_id = $1 ORDER BY array_position(ARRAY['fixed', 'not_fixed', 'unclear'], c.verdict), c.finding_id`, [b.backtest_id])
+  return { ...b, cases }
+}

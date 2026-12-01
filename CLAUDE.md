@@ -7,6 +7,7 @@ Next.js app over a Postgres copy of Claude Code transcripts. It browses conversa
 - `app/`: routes. `/` Dashboard (stats and charts), `/conversations` list, `/s/[id]` one conversation, `/skills` (every skill on disk with usage), `/insights` (+ `/insights/proposals/[id]`), `/analysis` (+ `/analysis/runs/[id]`), `/runs` sync history. `app/api/*` for the actions.
 - `lib/queries.ts`: all SQL reads. `lib/skills.ts`: reads and writes `~/.claude/skills/*/SKILL.md` (Apply and Undo). `lib/skill-snapshots.ts`: versions of `~/.claude/skills`; anything new that writes there must call `takeSnapshot()` first. `lib/db.ts`: pool and `q()`.
 - `scripts/db-server.ts`: the built-in database server. `lib/local-db.ts`: which database, starting the built-in one, `tryLock`.
+- `scripts/backtest.ts`: replays a skill update against its findings (current vs proposed SKILL.md, every tool call refused by a hook) and judges each; `claude.backtests` / `backtest_cases`. Costs money like the analyser.
 - `scripts/analyze.ts`: the analyser (`sessions`, `synthesize`, `rebuild`, `limits`), run with plain `node`. `scripts/ingest.ts`: the sync (`npm run ingest`); both are spawned by the app with `process.execPath`.
 - `lib/background.ts` (started from `instrumentation.ts`): picks the time zone from your conversations and runs the nightly sync. `proxy.ts`: localhost-only Host and Origin checks.
 - `scripts/ui-check.mjs`: headless Chrome check (see the `ui-check` skill).

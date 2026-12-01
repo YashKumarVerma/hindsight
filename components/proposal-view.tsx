@@ -7,9 +7,10 @@ import { ArrowLeft, Check, ChevronLeft, ChevronRight, ExternalLink, FileDiff, Fi
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
+import { BacktestPanel } from "@/components/backtest-panel"
 import { Markdown } from "@/components/markdown"
 import { SkillDiff } from "@/components/skill-diff"
-import type { ProposalDetail } from "@/lib/queries"
+import type { Backtest, ProposalDetail } from "@/lib/queries"
 import { cn, withFrom } from "@/lib/utils"
 
 const home = (p: string) => p.replace(/^\/Users\/[^/]+/, "~")
@@ -31,7 +32,7 @@ function Aside({ title, children }: { title: string; children: React.ReactNode }
   )
 }
 
-export function ProposalView({ proposal: p, findings, siblings, from }: ProposalDetail & { from?: string | null }) {
+export function ProposalView({ proposal: p, findings, siblings, backtest, from }: ProposalDetail & { backtest: Backtest | null; from?: string | null }) {
   const router = useRouter()
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -179,6 +180,7 @@ export function ProposalView({ proposal: p, findings, siblings, from }: Proposal
           <p className="text-xs text-muted-foreground">Proposed {fmt(p.created_at)}{p.rebuilt_at && !isNew ? ` · diff built ${fmt(p.rebuilt_at)}` : ""}</p>
         </aside>
       </div>
+      {!isNew && !applied && p.rebuilt_skill_md && <BacktestPanel proposalId={String(p.proposal_id)} initial={backtest} rebuiltAt={p.rebuilt_at ? String(p.rebuilt_at) : null} />}
     </div>
   )
 }

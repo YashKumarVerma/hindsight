@@ -4,7 +4,7 @@ import { readdir, readFile, stat } from "node:fs/promises"
 import { homedir } from "node:os"
 import path from "node:path"
 import pg from "pg"
-import { configuredUrl, databaseUrl, tryLock } from "../lib/local-db.ts"
+import { configuredUrl, databaseUrl, HOME, tryLock } from "../lib/local-db.ts"
 
 const SRC = process.env.SRC ?? path.join(homedir(), ".claude", "projects")
 const SOURCE = process.env.INGEST_SOURCE ?? "manual"
@@ -47,7 +47,9 @@ async function main() {
     // A transcript with the same size and modified second as last time is unchanged (they only grow): skip reading it.
     const known = new Map((await db.query("SELECT file_path, file_modified_at, file_size_bytes FROM claude.transcripts")).rows
       .map((r) => [r.file_path, `${r.file_modified_at?.getTime()}:${r.file_size_bytes}`]))
-    const files = (await readdir(SRC, { recursive: true })).filter((f) => f.endsWith(".jsonl") || f.endsWith(".meta.json"))
+    // Session files a backtest wrote to replay from (scripts/backtest.ts) aren't conversations.
+    const forks = new Set(await readdir(path.join(HOME, "backtest-forks")).catch(() => []))
+    const files = (await readdir(SRC, { recursive: true })).filter((f) => (f.endsWith(".jsonl") || f.endsWith(".meta.json")) && !forks.has(path.basename(f, ".jsonl")))
     const stats = { path: [] as string[], created: [] as Date[], modified: [] as Date[], size: [] as number[] }
     for (const f of files) {
       const s = await stat(path.join(SRC, f)).catch(() => null)

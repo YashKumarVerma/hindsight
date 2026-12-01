@@ -79,6 +79,16 @@ Here a backup is about 470 MB and takes 25 to 45 s; a restore about 20 s more. R
 
 Hindsight writes to `~/.claude/skills` when you Apply a proposal, so it keeps versions of that folder in `~/.hindsight/skill-snapshots`: one when Hindsight starts, one before every Apply and Undo, and one whenever you press Take snapshot (Skills › Snapshots, `/skills/snapshots`). Each is a list of files pointing at content-addressed copies, so only changed files take space (about 85 MB the first time here, then almost nothing). Symlinked skills are followed; `.git` and `node_modules` are skipped. That page lists them with when and why each was taken and what changed; Apply puts any of them back, after snapshotting what's there now. If Hindsight itself won't start: `npm run skills -- list`, `npm run skills -- restore <id>`.
 
+## Backtesting a skill change
+
+A skill update's page has a Backtest section. It replays your past conversations at each finding, once with the current SKILL.md and once with the proposed one, and Claude judges whether the finding is handled (fixed, not fixed or unclear, and whether the new text made anything worse). Backtest shows which findings it would replay and roughly what it costs before anything runs.
+
+A replay is a copy of the conversation up to the step before the finding's evidence (the step you reacted to when the evidence is your correction), with the skill's text swapped in where it loaded, continued with `claude -p --resume` from the conversation's own folder. No tool ever runs: a hook refuses every call and ends the replay, so a replay is Claude's next reply and the tool calls it asked for. User and project settings, hooks and MCP servers aren't loaded, and the temporary session file is deleted afterwards (and skipped by the sync). Each version is replayed twice by default.
+
+From the terminal: `npm run backtest -- --proposal <id> --dry-run` (cases and estimate), then without `--dry-run`; `--findings 1,2`, `--limit 5`, `--runs 2`.
+
+Limits: one reply per replay, so a finding that only shows several steps later comes back unclear. Findings whose skill text was compacted away before the evidence, or that happened in a subagent, are skipped.
+
 ## Ingest
 
 `npm run ingest` (or Sync now in the app) reads every transcript into staging tables, then `db/ingest.sql` upserts them. Re-running is safe: only changed conversations are rebuilt. `FULL=1 npm run ingest` rebuilds every conversation's derived rows. The schema is `db/schema.sql`, applied on every ingest; it only ever adds.

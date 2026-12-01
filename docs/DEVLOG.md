@@ -4,7 +4,7 @@ A running gist of what we built, what we decided and why, and what's still open.
 
 ## Open
 
-- **Backtest skill changes** before applying them: replay the conversation from where the skill loaded, with the proposed text swapped in and every tool call denied by a hook, against a control replay with the old text. Plan in `docs/backtest-plan.md`; next step is a spike on a throwaway session to check `--resume` accepts a hand-built transcript.
+- **Backtests see one reply.** A finding that only shows several steps after the cut comes back unclear (2 of 4 so far). Next: keep replaying while Claude asks for the same tool calls as the original, feeding back the recorded results through `--input-format stream-json`, and stop at the first different call. Also: findings whose skill text was compacted away are skipped (most of one PR-workflow skill's 50); Claude Code re-attaches invoked skills after a compaction, so the swap could target that attachment instead.
 - **Package it.** The embedded database is done (PGlite, 2026-12-01). Next: an npm package (`npx hindsight`) that runs the standalone build; check the packed tarball installs and runs in an empty folder. Needs Node 23.6+ for the `.ts` scripts.
 - **Pages wait while a sync writes** on the built-in database (one shared session): 2 to 3 s for a routine sync, up to 40 s for `FULL=1`. Splitting `db/ingest.sql`'s one transaction into per-step commits would shorten it, at the cost of half-applied runs on a crash.
 - **Run Hindsight in production mode for yourself.** `npm run build && npm start` now works (standalone, 127.0.0.1:3100); the dev server is about 8× slower on long conversations. Nightly sync only runs while a server is up.
@@ -12,6 +12,15 @@ A running gist of what we built, what we decided and why, and what's still open.
 - **Conversation list is wider than a 1,440px screen.** Skills, tokens, cost and Analyse need a sideways scroll. Proposed: one-line skills with a "+N", and move duration and replies under the title.
 - **Old rebuild summaries talk in first person** ("I made all four edits…"). The prompt is fixed for new ones; regenerating the five existing ones costs about $0.74.
 - About 100 conversations are still unanalysed (estimate about $7.40). Only run on request.
+
+## 2026-12-02
+
+- **Backtest a skill update** (proposal page › Backtest, `npm run backtest -- --proposal <id>`). Replays the step before each finding with the current and the proposed SKILL.md and has Claude judge each finding fixed, not fixed or unclear, plus regressions. How a replay works: the conversation is rebuilt from `claude.events` along `parentUuid` up to the cut (drops rewound branches), the skill's text is swapped in where it loaded, the file goes in `~/.claude/projects` under a new session id, and `claude -p --resume` continues it with the cut line sent through `--input-format stream-json`, so the cut can be a prompt, the skill load, or a tool result. Run from the conversation's own folder so the system prompt and CLAUDE.md match.
+  - No tool runs: a PreToolUse hook (`--settings`) answers every call with deny plus `continue: false`, which ends the replay with a result line that carries the real cost. Checked with a Bash `touch` under bypassPermissions: blocked, file never created. `--setting-sources ""` and `--strict-mcp-config` keep user hooks, permissions and MCP servers out.
+  - Cut: the last prompt or tool result before the evidence; a correction replays the step you reacted to, and an interruption marker is never the cut (with it, finding 114 compared replies to "[Request interrupted by user]"; at the real step the current skill re-runs the container exec you had rejected and the proposed one doesn't: fixed).
+  - Replay session files are listed in `~/.hindsight/backtest-forks` while they exist; the sync skips those ids, and a killed backtest's files are removed on the next run. Claude Code adds "Environment update" notes on resume, so replies sometimes say the session was cut off; same for both versions, and the judge is told so.
+  - Cost: a replay re-reads the conversation up to the cut; repeats hit the prompt cache (a repeat of one case cost $0.09 against $1.48 cold). Backtest shows the cases and an estimate before running. First runs here: a deploy skill, 1 case, $1.51; an ops skill, 3 cases, $2.52.
+  - Chose replaying in Claude Code over calling the API with the transcript: same tools, system prompt and message handling as the real session, and it runs on the plan like the analyser.
 
 ## 2026-12-01
 

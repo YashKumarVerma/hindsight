@@ -95,6 +95,10 @@ export const DEMO: DemoItem[] = [
   { id: "apply", area: "Insights", kind: "feature", title: "Apply changes", show: "Accepted proposals ready to write", href: "/insights?tab=apply" },
   { id: "skills-dashboard", area: "Insights", kind: "feature", title: "Skills dashboard", show: "Every skill with uses, sparkline, findings and versions; filter Never used", href: "/skills" },
   { id: "skill-snapshots", area: "Insights", kind: "feature", title: "Skill snapshots", show: "Skills › Snapshots: list, take a snapshot, apply any one", href: "/skills/snapshots" },
+  { id: "backtest", area: "Insights", kind: "feature", title: "Backtest a skill update", show: "Proposal page, Backtest section with verdicts",
+    sql: `SELECT '/insights/proposals/' || b.proposal_id AS href, p.name AS label, count(c.*) FILTER (WHERE c.verdict = 'fixed') || ' fixed of ' || count(c.*) AS note
+          FROM claude.backtests b JOIN claude.skill_proposals p USING (proposal_id) LEFT JOIN claude.backtest_cases c USING (backtest_id)
+          GROUP BY b.backtest_id, b.proposal_id, p.name ORDER BY b.backtest_id DESC LIMIT 3` },
   { id: "applied", area: "Insights", kind: "edge", title: "Applied proposal with Undo", show: "Proposal page in the applied state",
     sql: `SELECT '/insights/proposals/' || proposal_id AS href, name AS label, to_char(applied_at, 'DD Mon HH24:MI') AS note FROM claude.skill_proposals
           WHERE status = 'applied' ORDER BY applied_at DESC LIMIT 3` },

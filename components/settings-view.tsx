@@ -2,10 +2,9 @@
 
 import { useRouter } from "next/navigation"
 import { useEffect, useState } from "react"
-import { Archive, Check, CircleAlert, Clock, Cpu, Database, Download, Gauge, History, Loader2, RefreshCw, RotateCcw } from "lucide-react"
+import { Archive, Check, CircleAlert, Clock, Cpu, Database, Download, Gauge, Loader2, RefreshCw, RotateCcw } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { AUTO_SYNC_CHOICES, MODELS, type Settings } from "@/lib/settings-schema"
-import type { SnapshotInfo } from "@/lib/skill-snapshots"
 import { cn } from "@/lib/utils"
 
 type Usage = { five: number | null; five_resets: string | null; seven: number | null; seven_resets: string | null; at: string } | null
@@ -40,9 +39,9 @@ function Segmented<T extends string | number>({ value, options, onChange, render
   )
 }
 
-function Card({ icon: Icon, title, description, children, id }: { icon: typeof Gauge; title: string; description: string; children: React.ReactNode; id?: string }) {
+function Card({ icon: Icon, title, description, children }: { icon: typeof Gauge; title: string; description: string; children: React.ReactNode }) {
   return (
-    <section id={id} className="scroll-mt-4 rounded-xl border bg-card">
+    <section className="rounded-xl border bg-card">
       <header className="flex gap-3 border-b px-5 py-4">
         <Icon className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
         <div>
@@ -238,69 +237,7 @@ function BackupsCard({ dir, initial, initialJob }: { dir: string; initial: Backu
   )
 }
 
-type SkillsInfo = { dir: string; store: string; snapshots: SnapshotInfo[] }
-
-const names = (skills: string[]) => skills.slice(0, 4).join(", ") + (skills.length > 4 ? ` +${skills.length - 4}` : "")
-
-function SkillSnapshotsCard({ skills }: { skills: SkillsInfo }) {
-  const router = useRouter()
-  const [snapshots, setSnapshots] = useState(skills.snapshots)
-  const [busy, setBusy] = useState(false)
-  const [confirm, setConfirm] = useState<string | null>(null)
-  const [message, setMessage] = useState<{ tone: "ok" | "error" | "muted"; text: string } | null>(null)
-
-  async function post(body: object) {
-    setBusy(true)
-    setMessage(null)
-    setConfirm(null)
-    const r = await fetch("/api/skill-snapshots", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })
-    const res = await r.json().catch(() => ({}))
-    setBusy(false)
-    if (!r.ok) return setMessage({ tone: "error", text: res.error ?? "Failed." })
-    setSnapshots(res.snapshots)
-    if (res.restored) {
-      const { files: n, skills } = res.restored as { files: number; skills: string[] }
-      setMessage({ tone: "ok", text: n ? `Restored: ${n} file${n === 1 ? "" : "s"} put back (${names(skills)}). What was there before is the newest snapshot.` : "Already matched that snapshot; nothing changed." })
-      router.refresh()
-    } else setMessage({ tone: res.at ? "muted" : "ok", text: res.at ? `Nothing changed since the snapshot of ${when(res.at, true)}.` : "Snapshot saved." })
-  }
-
-  return (
-    <Card id="skill-snapshots" icon={History} title="Skill snapshots" description="Versions of your skills folder. Taken when Hindsight starts and before every Apply or Undo, so you can always go back.">
-      <Row title="Snapshot now" hint={<>Covers <span className="font-mono text-xs">{skills.dir}</span>, following symlinked skills. Stored in <span className="font-mono text-xs">{skills.store}</span>. If Hindsight won&apos;t start, <span className="font-mono text-xs">npm run skills -- list</span> and <span className="font-mono text-xs">restore &lt;id&gt;</span> do the same from a terminal.</>}
-        control={<Button size="sm" disabled={busy} onClick={() => post({ action: "snapshot" })}>{busy && <Loader2 className="size-3.5 animate-spin" />}Snapshot</Button>}>
-        {message && <p className={cn("flex items-start gap-1.5 text-sm", { ok: "text-emerald-700 dark:text-emerald-400", error: "text-destructive", muted: "text-muted-foreground" }[message.tone])}>
-          {message.tone === "ok" && <Check className="mt-0.5 size-4 shrink-0" />}{message.tone === "error" && <CircleAlert className="mt-0.5 size-4 shrink-0" />}{message.text}</p>}
-      </Row>
-      {snapshots.length > 0 && (
-        <ul className="max-h-96 divide-y overflow-y-auto">
-          {snapshots.map((s, i) => (
-            <li key={s.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3">
-              <div className="min-w-0 flex-1">
-                <div className="truncate text-sm">{s.reason}{i === 0 && <span className="ml-2 rounded bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">latest</span>}</div>
-                <div className="truncate text-xs text-muted-foreground tabular-nums">
-                  {when(s.at, true)} · {s.count.toLocaleString()} files · {mb(s.bytes)}
-                  {i < snapshots.length - 1 ? ` · changed ${names(s.skills)}` : " · first snapshot"}
-                </div>
-              </div>
-              {confirm === s.id ? (
-                <div className="flex items-center gap-2">
-                  <span className="text-xs text-muted-foreground">Put skills back to this? Current ones are snapshotted first.</span>
-                  <Button variant="ghost" size="sm" onClick={() => setConfirm(null)}>Cancel</Button>
-                  <Button variant="destructive" size="sm" disabled={busy} onClick={() => post({ action: "restore", id: s.id })}>Restore</Button>
-                </div>
-              ) : (
-                <Button variant="outline" size="sm" disabled={busy} onClick={() => setConfirm(s.id)}><RotateCcw className="size-3.5" />Restore</Button>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
-    </Card>
-  )
-}
-
-export function SettingsView({ initial, lastNightly, usage, database, skills }: { initial: Settings; lastNightly: string | null; usage: Usage; database: DatabaseInfo; skills: SkillsInfo }) {
+export function SettingsView({ initial, lastNightly, usage, database }: { initial: Settings; lastNightly: string | null; usage: Usage; database: DatabaseInfo }) {
   const router = useRouter()
   const [saved, setSaved] = useState(initial)
   const [s, setS] = useState(initial)
@@ -371,7 +308,6 @@ export function SettingsView({ initial, lastNightly, usage, database, skills }: 
 
       <DatabaseCard database={database} />
       <BackupsCard dir={database.backupDir} initial={database.backups} initialJob={database.job} />
-      <SkillSnapshotsCard skills={skills} />
 
       {(dirty || message) && (
         <div className="fixed inset-x-0 bottom-0 z-20 border-t bg-background/90 backdrop-blur md:left-[var(--sidebar-width)]">

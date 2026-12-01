@@ -1,87 +1,94 @@
 "use client"
 
 import Link from "next/link"
+import { useRouter } from "next/navigation"
 import { useMemo, useState } from "react"
-import { History, Link2, Search, Sparkles } from "lucide-react"
+import { Camera, Check, CircleAlert, History, Link2, Loader2, RotateCcw, Search } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { ago, Spark, Stat } from "@/components/tools-view"
 import type { SkillCard, SkillsData } from "@/lib/skills-dashboard"
+import type { SnapshotInfo } from "@/lib/skill-snapshots"
 import { cn } from "@/lib/utils"
 
 const n = (v: number) => v.toLocaleString()
-const kb = (b: number) => (b < 1e6 ? `${Math.max(1, Math.round(b / 1e3))} KB` : `${(b / 1e6).toLocaleString(undefined, { maximumFractionDigits: 1 })} MB`)
 const used30 = (s: SkillCard) => s.daily.reduce((a, b) => a + b, 0)
+const names = (skills: string[]) => skills.slice(0, 4).join(", ") + (skills.length > 4 ? ` +${skills.length - 4}` : "")
+const when = (d: string) => new Date(d).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })
 
-const SORTS = { uses: "Most used", recent: "Recently used", name: "Name", edited: "Recently edited" } as const
 const FILTERS = { all: "All", used: "Used", unused: "Never used", findings: "Open findings" } as const
-type Sort = keyof typeof SORTS
+const SORTS = { uses: "Most used", recent: "Recently used", name: "Name" } as const
 type Filter = keyof typeof FILTERS
+type Sort = keyof typeof SORTS
+type Message = { tone: "ok" | "error" | "muted"; text: string } | null
+const COLS = "sm:grid-cols-[minmax(0,1fr)_6rem_4rem_5.5rem_6rem]"
 
-function Chips<T extends string>({ value, options, onChange, label }: { value: T; options: Record<T, string>; onChange: (v: T) => void; label: string }) {
+function SkillRow({ s, now }: { s: SkillCard; now: number }) {
   return (
-    <div className="flex flex-wrap gap-1" role="group" aria-label={label}>
-      {(Object.keys(options) as T[]).map((k) => (
-        <button key={k} type="button" aria-pressed={value === k} onClick={() => onChange(k)}
-          className={cn("rounded-full border px-3 py-1 text-xs", value === k ? "border-foreground bg-foreground text-background" : "text-muted-foreground hover:text-foreground")}>
-          {options[k]}
-        </button>
-      ))}
-    </div>
+    <li className={cn("grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 px-4 py-3", COLS)}>
+      <div className="min-w-0">
+        <div className="flex items-center gap-1.5">
+          <span className="truncate font-mono text-sm">{s.name}</span>
+          {s.linkedTo && <span title={`Symlink to ${s.linkedTo}`} className="shrink-0 text-muted-foreground"><Link2 className="size-3.5" /><span className="sr-only">Linked from {s.linkedTo}</span></span>}
+        </div>
+        <p className={cn("truncate text-xs", s.description ? "text-muted-foreground" : "text-destructive")} title={s.description ?? undefined}>
+          {s.description ?? "No frontmatter at the top of SKILL.md, so Claude can't tell when to use it."}
+        </p>
+      </div>
+      <div className="hidden sm:block"><Spark daily={s.daily} /></div>
+      <div className="text-right text-sm tabular-nums" title={`${n(used30(s))} in the last 30 days${s.byYou ? `, ${n(s.byYou)} by you` : ""}`}>
+        {s.uses ? n(s.uses) : <span className="text-muted-foreground">0</span>}
+      </div>
+      <div className="col-span-2 text-xs text-muted-foreground sm:col-span-1">
+        {s.lastSession ? <Link href={`/s/${s.lastSession.id}`} title={s.lastSession.title} className="hover:text-foreground hover:underline">{ago(s.last, now)}</Link> : "never"}
+        {s.openFindings > 0 && <span className="sm:hidden"> · {s.openFindings} open findings</span>}
+      </div>
+      <div className="hidden sm:block">
+        {s.openFindings > 0 && <Badge variant="secondary" render={<Link href="/insights" />}>{s.openFindings} open</Badge>}
+      </div>
+    </li>
   )
 }
 
-function Card({ s, now }: { s: SkillCard; now: number }) {
-  const pending = (s.proposals.proposed ?? 0) + (s.proposals.accepted ?? 0)
+function Versions({ snapshots, busy, onRestore }: { snapshots: SnapshotInfo[]; busy: boolean; onRestore: (id: string) => void }) {
+  const [confirm, setConfirm] = useState<string | null>(null)
   return (
-    <div className="flex min-w-0 flex-col gap-3 rounded-xl border bg-card p-4">
-      <div className="flex items-start gap-2">
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-1.5">
-            <h3 className="truncate font-mono text-sm font-medium">{s.name}</h3>
-            {s.linkedTo && <span title={`Symlink to ${s.linkedTo}`} className="shrink-0 text-muted-foreground"><Link2 className="size-3.5" /><span className="sr-only">Linked from {s.linkedTo}</span></span>}
+    <ul className="max-h-[28rem] divide-y overflow-y-auto rounded-xl border bg-card">
+      {snapshots.map((s, i) => (
+        <li key={s.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
+          <div className="min-w-0 flex-1">
+            <div className="truncate text-sm">{s.reason}{i === 0 && <Badge variant="outline" className="ml-2">latest</Badge>}</div>
+            <div className="truncate text-xs text-muted-foreground">
+              {when(s.at)} · {i < snapshots.length - 1 ? `changed ${names(s.skills)}` : `first snapshot, ${n(s.count)} files`}
+            </div>
           </div>
-          <p className="mt-1 line-clamp-2 text-xs text-muted-foreground" title={s.description ?? undefined}>{s.description ?? <span className="text-destructive">No frontmatter at the top of SKILL.md, so Claude can&apos;t tell when to use it.</span>}</p>
-        </div>
-        <Spark daily={s.daily} />
-      </div>
-      <dl className="grid grid-cols-3 gap-2 text-xs">
-        <div><dt className="text-muted-foreground">Uses</dt><dd className="text-base font-semibold tabular-nums">{n(s.uses)}</dd></div>
-        <div><dt className="text-muted-foreground">Last 30 days</dt><dd className="text-base font-semibold tabular-nums">{n(used30(s))}</dd></div>
-        <div><dt className="text-muted-foreground">Last used</dt><dd className="text-base font-semibold tabular-nums">{s.last ? ago(s.last, now) : "never"}</dd></div>
-      </dl>
-      {s.lastSession && (
-        <Link href={`/s/${s.lastSession.id}`} className="truncate text-xs text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">
-          Last in “{s.lastSession.title}”
-        </Link>
-      )}
-      <div className="mt-auto flex flex-wrap items-center gap-1.5 border-t pt-3 text-xs text-muted-foreground">
-        {s.uses > 0 && <span>{n(s.sessions)} conversation{s.sessions === 1 ? "" : "s"}{s.byYou > 0 && ` · ${n(s.byYou)} by you`}</span>}
-        <span className="ml-auto tabular-nums">{n(s.files)} file{s.files === 1 ? "" : "s"} · {kb(s.bytes)}</span>
-      </div>
-      {(s.openFindings > 0 || pending > 0 || s.proposals.applied || s.versions > 0) && (
-        <div className="flex flex-wrap gap-1.5">
-          {s.openFindings > 0 && <Badge variant="secondary" render={<Link href="/insights" />}><Sparkles className="size-3" />{s.openFindings} open finding{s.openFindings === 1 ? "" : "s"}</Badge>}
-          {pending > 0 && <Badge variant="secondary" render={<Link href="/insights" />}>{pending} proposal{pending === 1 ? "" : "s"} to review</Badge>}
-          {!!s.proposals.applied && <Badge variant="outline">{s.proposals.applied} applied</Badge>}
-          {s.versions > 0 && <Badge variant="outline" render={<Link href="/settings#skill-snapshots" />}><History className="size-3" />{s.versions} version{s.versions === 1 ? "" : "s"}</Badge>}
-        </div>
-      )}
-    </div>
+          {confirm === s.id ? (
+            <div className="flex items-center gap-2">
+              <span className="text-xs text-muted-foreground">Roll back? What&apos;s there now is saved first.</span>
+              <Button variant="ghost" size="sm" onClick={() => setConfirm(null)}>Cancel</Button>
+              <Button variant="destructive" size="sm" disabled={busy} onClick={() => { setConfirm(null); onRestore(s.id) }}>Roll back</Button>
+            </div>
+          ) : (
+            <Button variant="outline" size="sm" disabled={busy} onClick={() => setConfirm(s.id)}><RotateCcw className="size-3.5" />Roll back</Button>
+          )}
+        </li>
+      ))}
+    </ul>
   )
 }
 
 export function SkillsView({ data }: { data: SkillsData }) {
+  const router = useRouter()
   const [now] = useState(() => Date.now())
   const [query, setQuery] = useState("")
   const [sort, setSort] = useState<Sort>("uses")
   const [filter, setFilter] = useState<Filter>("all")
+  const [snapshots, setSnapshots] = useState(data.snapshots)
+  const [busy, setBusy] = useState(false)
+  const [message, setMessage] = useState<Message>(null)
   const all = data.skills
   const used = all.filter((s) => s.uses > 0).length
-  const active = all.filter((s) => used30(s) > 0).length
-  const open = all.reduce((a, s) => a + s.openFindings, 0)
-  const uses = all.reduce((a, s) => a + s.uses, 0)
-  const byYou = all.reduce((a, s) => a + s.byYou, 0)
 
   const shown = useMemo(() => {
     const needle = query.trim().toLowerCase()
@@ -89,71 +96,105 @@ export function SkillsView({ data }: { data: SkillsData }) {
     return all
       .filter((s) => !needle || `${s.name} ${s.description ?? ""}`.toLowerCase().includes(needle))
       .filter((s) => filter === "all" || (filter === "used" ? s.uses > 0 : filter === "unused" ? s.uses === 0 : s.openFindings > 0))
-      .sort((a, b) => sort === "name" ? a.name.localeCompare(b.name) : sort === "recent" ? t(b.last) - t(a.last) : sort === "edited" ? t(b.edited) - t(a.edited) : b.uses - a.uses || t(b.last) - t(a.last))
+      .sort((a, b) => sort === "name" ? a.name.localeCompare(b.name) : sort === "recent" ? t(b.last) - t(a.last) : b.uses - a.uses || t(b.last) - t(a.last))
   }, [all, query, sort, filter])
 
-  return (
-    <div className="mx-auto w-full max-w-7xl space-y-8 px-4 py-6 sm:px-6 lg:px-10">
-      <p className="max-w-3xl text-sm text-muted-foreground">
-        Every skill in <code className="font-mono">~/.claude/skills</code>, with how often Claude (or you, with <code className="font-mono">/name</code>) loaded it, what the analyser found, and how many versions Hindsight has kept.
-      </p>
+  async function post(body: object) {
+    setBusy(true)
+    setMessage(null)
+    const r = await fetch("/api/skill-snapshots", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })
+    const res = await r.json().catch(() => ({}))
+    setBusy(false)
+    if (!r.ok) return setMessage({ tone: "error", text: res.error ?? "Failed." })
+    setSnapshots(res.snapshots)
+    if (res.restored) {
+      const { files, skills } = res.restored as { files: number; skills: string[] }
+      setMessage({ tone: "ok", text: files ? `Rolled back ${files} file${files === 1 ? "" : "s"} in ${names(skills)}.` : "Already matched that version; nothing changed." })
+      router.refresh()
+    } else setMessage(res.at ? { tone: "muted", text: `Nothing changed since the last snapshot (${when(res.at)}).` } : { tone: "ok", text: "Snapshot saved." })
+  }
 
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-5">
-        <Stat label="Installed" value={n(all.length)} sub={`${all.filter((s) => s.linkedTo).length} linked from elsewhere`} />
-        <Stat label="Used in the last 30 days" value={n(active)} sub={`${n(used)} ever used`} />
-        <Stat label="Never used" value={n(all.length - used)} sub="Candidates to fix or remove" />
-        <Stat label="Times loaded" value={n(uses)} sub={`${n(byYou)} by you with /name`} />
-        <Stat label="Open findings" value={n(open)} sub={<Link href="/insights" className="underline-offset-4 hover:underline">Review in Insights</Link>} />
+  // Shown at the top and next to Versions, so it's seen wherever the button was pressed.
+  const notice = message && (
+    <p className={cn("flex items-start gap-1.5 text-sm", { ok: "text-emerald-700 dark:text-emerald-400", error: "text-destructive", muted: "text-muted-foreground" }[message.tone])} aria-live="polite">
+      {message.tone === "ok" && <Check className="mt-0.5 size-4 shrink-0" />}{message.tone === "error" && <CircleAlert className="mt-0.5 size-4 shrink-0" />}{message.text}
+    </p>
+  )
+
+  return (
+    <div className="mx-auto w-full max-w-6xl space-y-8 px-4 py-6 sm:px-6 lg:px-10">
+      <div className="space-y-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <p className="min-w-0 basis-full text-sm text-muted-foreground sm:flex-1 sm:basis-auto">Every skill in <code className="font-mono">~/.claude/skills</code> and how it&apos;s used. Hindsight keeps a version of the folder before every change.</p>
+          <Button variant="outline" size="sm" nativeButton={false} render={<a href="#versions" />}><History className="size-3.5" />{n(snapshots.length)} version{snapshots.length === 1 ? "" : "s"}</Button>
+          <Button size="sm" disabled={busy} onClick={() => post({ action: "snapshot" })}>{busy ? <Loader2 className="size-3.5 animate-spin" /> : <Camera className="size-3.5" />}Take snapshot</Button>
+        </div>
+        {notice}
+      </div>
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <Stat label="Installed" value={n(all.length)} sub="in ~/.claude/skills" />
+        <Stat label="Used in the last 30 days" value={n(all.filter((s) => used30(s) > 0).length)} sub={`${n(used)} ever used`} />
+        <Stat label="Never used" value={n(all.length - used)} sub="Fix or remove" />
+        <Stat label="Open findings" value={n(all.reduce((a, s) => a + s.openFindings, 0))} sub={<Link href="/insights" className="underline-offset-4 hover:underline">Review in Insights</Link>} />
       </div>
 
-      <section className="space-y-4">
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="relative w-full max-w-xs">
+      <section className="space-y-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative w-full sm:w-64">
             <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input className="pl-8" placeholder="Filter by name or description" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Filter skills" />
+            <Input className="pl-8" placeholder="Filter skills" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Filter skills" />
           </div>
-          <Chips label="Show" value={filter} options={FILTERS} onChange={setFilter} />
-          <div className="flex items-center gap-2 lg:ml-auto">
-            <span className="text-xs text-muted-foreground">Sort</span>
-            <Chips label="Sort" value={sort} options={SORTS} onChange={setSort} />
+          <div className="flex flex-wrap gap-1" role="group" aria-label="Show">
+            {(Object.keys(FILTERS) as Filter[]).map((k) => (
+              <button key={k} type="button" aria-pressed={filter === k} onClick={() => setFilter(k)}
+                className={cn("rounded-full border px-3 py-1 text-xs", filter === k ? "border-foreground bg-foreground text-background" : "text-muted-foreground hover:text-foreground")}>
+                {FILTERS[k]}
+              </button>
+            ))}
           </div>
+          <select value={sort} onChange={(e) => setSort(e.target.value as Sort)} aria-label="Sort" className="ml-auto rounded-md border bg-background px-2 py-1 text-xs">
+            {(Object.keys(SORTS) as Sort[]).map((k) => <option key={k} value={k}>{SORTS[k]}</option>)}
+          </select>
         </div>
         {shown.length ? (
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-            {shown.map((s) => <Card key={s.name} s={s} now={now} />)}
-          </div>
+          <ul className="divide-y rounded-xl border bg-card">
+            <li className={cn("hidden gap-x-4 px-4 py-2 text-xs text-muted-foreground sm:grid", COLS)} aria-hidden>
+              <span>Skill</span><span>30 days</span><span className="text-right">Uses</span><span>Last used</span><span>Findings</span>
+            </li>
+            {shown.map((s) => <SkillRow key={s.name} s={s} now={now} />)}
+          </ul>
         ) : (
-          <p className="rounded-xl border border-dashed p-8 text-center text-sm text-muted-foreground">
-            {all.length ? "No skills match." : "No skills in ~/.claude/skills yet. Approve a new-skill proposal in Insights to add one."}
-          </p>
+          <p className="rounded-xl border border-dashed p-8 text-center text-sm text-muted-foreground">{all.length ? "No skills match." : "No skills in ~/.claude/skills yet."}</p>
         )}
+      </section>
+
+      <section id="versions" className="scroll-mt-4 space-y-3">
+        <div className="flex flex-wrap items-end gap-3">
+          <div className="min-w-0 flex-1">
+            <h2 className="text-lg font-semibold">Versions</h2>
+            <p className="text-sm text-muted-foreground">Snapshots of your skills folder, taken when Hindsight starts, before every Apply or Undo, and with Take snapshot. Roll back to any of them; what&apos;s there now is saved first. If Hindsight won&apos;t start: <code className="font-mono text-xs">npm run skills -- list</code>, then <code className="font-mono text-xs">restore &lt;id&gt;</code>.</p>
+          </div>
+        </div>
+        {notice}
+        {snapshots.length > 0 && <Versions snapshots={snapshots} busy={busy} onRestore={(id) => post({ action: "restore", id })} />}
       </section>
 
       {data.others.length > 0 && (
         <section className="space-y-3">
           <div>
             <h2 className="text-lg font-semibold">Other skills Claude used</h2>
-            <p className="text-sm text-muted-foreground">From plugins, project folders and Claude Code itself, or since removed from <code className="font-mono">~/.claude/skills</code>.</p>
+            <p className="text-sm text-muted-foreground">From plugins, project folders and Claude Code itself, or since removed.</p>
           </div>
-          <div className="overflow-x-auto rounded-xl border bg-card">
-            <table className="w-full text-sm">
-              <thead className="text-left text-xs text-muted-foreground">
-                <tr><th className="px-4 py-2 font-normal">Skill</th><th className="px-4 py-2 font-normal">From</th><th className="px-4 py-2 text-right font-normal">Uses</th><th className="px-4 py-2 font-normal">Last used</th></tr>
-              </thead>
-              <tbody className="divide-y">
-                {data.others.map((o) => (
-                  <tr key={o.name}>
-                    <td className="max-w-64 truncate px-4 py-2 font-mono text-xs" title={o.dir ?? undefined}>{o.name}</td>
-                    <td className="px-4 py-2"><Badge variant="outline">{o.from}</Badge></td>
-                    <td className="px-4 py-2 text-right tabular-nums">{n(o.uses)}</td>
-                    <td className="px-4 py-2 text-xs text-muted-foreground">
-                      {o.lastSession ? <Link href={`/s/${o.lastSession.id}`} className="hover:text-foreground hover:underline">{ago(o.last, now)}</Link> : ago(o.last, now)}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <ul className="divide-y rounded-xl border bg-card">
+            {data.others.map((o) => (
+              <li key={o.name} className="flex items-center gap-3 px-4 py-2 text-sm">
+                <span className="min-w-0 flex-1 truncate font-mono text-xs" title={o.dir ?? undefined}>{o.name}</span>
+                <Badge variant="outline">{o.from}</Badge>
+                <span className="w-10 text-right tabular-nums">{n(o.uses)}</span>
+                <span className="w-20 text-xs text-muted-foreground">{ago(o.last, now)}</span>
+              </li>
+            ))}
+          </ul>
         </section>
       )}
     </div>

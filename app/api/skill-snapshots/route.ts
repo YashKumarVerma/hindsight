@@ -9,7 +9,7 @@ export async function POST(req: Request) {
   const body = await req.json().catch(() => ({}))
   try {
     if (body.action === "snapshot") {
-      const { snapshot, created } = takeSnapshot("Taken from Settings")
+      const { snapshot, created } = takeSnapshot("Taken by hand")
       return NextResponse.json({ snapshots: listSnapshots(), message: created ? "Snapshot saved." : `Nothing changed since the snapshot of ${snapshot.at}.`, at: created ? null : snapshot.at })
     }
     if (body.action === "restore" && isSnapshotId(body.id)) {

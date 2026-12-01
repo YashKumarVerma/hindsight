@@ -2,7 +2,7 @@
 import { lstatSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs"
 import path from "node:path"
 import { q } from "./db"
-import { describe, listSnapshots, SKILLS_DIR } from "./skill-snapshots"
+import { describe, listSnapshots, SKILLS_DIR, type SnapshotInfo } from "./skill-snapshots"
 
 const DAYS = 30
 const SKIP = new Set([".git", "node_modules", ".DS_Store"])
@@ -14,7 +14,7 @@ export type SkillCard = {
   findings: number; openFindings: number; proposals: Record<string, number>; versions: number
 }
 export type OtherSkill = { name: string; uses: number; last: string | null; from: "plugin" | "project" | "built-in" | "removed"; dir: string | null; lastSession: { id: string; title: string } | null }
-export type SkillsData = { skills: SkillCard[]; others: OtherSkill[]; snapshots: number }
+export type SkillsData = { skills: SkillCard[]; others: OtherSkill[]; snapshots: SnapshotInfo[] }
 
 function measure(dir: string, seen = new Set<string>()): { files: number; bytes: number; edited: number } {
   const out = { files: 0, bytes: 0, edited: 0 }
@@ -102,5 +102,5 @@ export async function getSkillsData(): Promise<SkillsData> {
     from: !u.dir || u.dir.includes("/bundled-skills/") ? "built-in" : u.dir.includes("/.claude/plugins/") ? "plugin" : u.dir.startsWith(SKILLS_DIR + "/") ? "removed" : "project",
   }))
   others.sort((a, b) => b.uses - a.uses)
-  return { skills, others, snapshots: snaps.length }
+  return { skills, others, snapshots: snaps }
 }

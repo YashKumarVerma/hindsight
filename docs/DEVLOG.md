@@ -4,6 +4,7 @@ A running gist of what we built, what we decided and why, and what's still open.
 
 ## Open
 
+- **Backtest skill changes** before applying them: replay the conversation from where the skill loaded, with the proposed text swapped in and every tool call denied by a hook, against a control replay with the old text. Plan in `docs/backtest-plan.md`; next step is a spike on a throwaway session to check `--resume` accepts a hand-built transcript.
 - **Package it.** The embedded database is done (PGlite, 2026-12-01). Next: an npm package (`npx hindsight`) that runs the standalone build; check the packed tarball installs and runs in an empty folder. Needs Node 23.6+ for the `.ts` scripts.
 - **Pages wait while a sync writes** on the built-in database (one shared session): 2 to 3 s for a routine sync, up to 40 s for `FULL=1`. Splitting `db/ingest.sql`'s one transaction into per-step commits would shorten it, at the cost of half-applied runs on a crash.
 - **Run Hindsight in production mode for yourself.** `npm run build && npm start` now works (standalone, 127.0.0.1:3100); the dev server is about 8× slower on long conversations. Nightly sync only runs while a server is up.

@@ -56,6 +56,7 @@ export const DEMO: DemoItem[] = [
   { id: "tool-pattern", area: "Tools", kind: "feature", title: "One pattern, every call", show: "All calls of a pattern with failures, before designing",
     href: "/tools/pattern?p=go%20test" },
 
+  { id: "setup", area: "Analysis", kind: "feature", title: "Setup and walkthrough", show: "Checks with fixes, then how Hindsight works", href: "/setup" },
   { id: "settings", area: "Analysis", kind: "feature", title: "Settings", show: "Usage limits, model, sync schedule", href: "/settings" },
 
   // Analysis

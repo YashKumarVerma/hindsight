@@ -1,4 +1,4 @@
-import { Activity, BookOpen, FilePen, History, LayoutDashboard, MessagesSquare, Moon, PanelLeft, Presentation, RefreshCw, Settings, Sparkles, Sun, SunMoon, Wrench } from "lucide-react"
+import { Activity, BookOpen, Compass, FilePen, History, LayoutDashboard, MessagesSquare, Moon, PanelLeft, Presentation, RefreshCw, Settings, Sparkles, Sun, SunMoon, Wrench } from "lucide-react"
 import { setTheme } from "@/components/theme-toggle"
 
 export type CommandCtx = { go: (href: string) => void; pathname: string; toggleSidebar: () => void; fail: (msg: string) => void }
@@ -51,6 +51,7 @@ export const COMMANDS: PaletteCommand[] = [
   { name: "runs", aliases: ["analysis", "limits"], hint: "Go to Analysis runs and plan usage", icon: Activity, run: ({ go }) => go("/analysis") },
   { name: "history", aliases: ["syncs"], hint: "Go to Sync history", icon: History, run: ({ go }) => go("/runs") },
   { name: "settings", aliases: ["config", "preferences", "limits-settings"], hint: "Usage limits, model, sync schedule", icon: Settings, run: ({ go }) => go("/settings") },
+  { name: "setup", aliases: ["welcome", "walkthrough", "doctor"], hint: "Check Claude Code, transcripts and the database; how Hindsight works", icon: Compass, run: ({ go }) => go("/setup") },
   { name: "demo", aliases: ["features", "showcase"], hint: "Live examples of every feature and edge case", icon: Presentation, run: ({ go }) => go("/demo") },
 ]
 

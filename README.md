@@ -22,6 +22,7 @@ Claude Code keeps every session as a JSONL transcript under `~/.claude/projects`
 | Settings (`/settings`, `:settings`) | Stop batch analysis past a share of the 5-hour or weekly usage window, stop before the 5-hour reset by default, analysis model and parallelism, auto-sync interval, nightly sync time. |
 | Skills (`/skills`, `:skills`) | Every skill in `~/.claude/skills` as one row: description, a 30-day sparkline, times loaded, last used (links to that conversation) and where it stands in Insights. Click a row to open its proposal (an update to review or apply, else the last applied one), or its findings when there is no proposal. Filter (used, never used, open findings), sort, and spot skills whose SKILL.md has no frontmatter. The Snapshots button opens `/skills/snapshots`: every snapshot of the folder, Take snapshot, and Apply to go back to one. Plugin, project and built-in skills Claude used are listed below. |
 | Tools (`/tools`, `:tools`) | Tool usage across your history: Bash grouped into patterns, recurring failures, and a ranked list of repeated work worth turning into a script, skill or MCP tool. |
+| Setup (`/setup`, `:setup`) | Checks what Hindsight needs (Node, the Claude Code CLI and its login, transcripts, skills, the database) with the fix for anything missing, and walks through what the app does and what costs money. Start here on a new machine. |
 | Demo (`/demo`, `:demo`) | Every feature and edge case from `docs/FEATURES.md` with live examples from your own history, for demos and screenshots. |
 | Dashboard | A calendar heatmap of every day you used Claude Code, daily activity with a metric switch (prompts, tool calls, output tokens, cost, lines changed), a weekday × hour punch card, highlights (busiest day, longest streak, peak hour, night and weekend share, cache hit rate), and projects, models, tools and skills. |
 
@@ -40,7 +41,7 @@ npm install
 npm run build && npm start   # the first start creates the database and syncs ~/.claude/projects (about a minute)
 ```
 
-Open http://localhost:3100 (or `hindsight.localhost:3100`; browsers resolve `*.localhost` to your machine). `npm run dev` runs the dev server on the same port.
+Open http://localhost:3100 (or `hindsight.localhost:3100`; browsers resolve `*.localhost` to your machine), then Setup (`/setup`) to check everything is in place. `npm run dev` runs the dev server on the same port.
 
 - **Private by design.** The server listens on 127.0.0.1 only, refuses requests addressed to any other host name, and refuses API calls from other sites. Your transcripts never leave your machine, except the conversations you choose to analyse, which go to Claude through your own `claude` login.
 - **Nothing spends usage until you ask.** Syncing is free. Analysis runs only when you start it, and nightly sync is off until you turn it on in Settings.
@@ -61,7 +62,7 @@ Behind a TLS-intercepting proxy (Zscaler and the like), export the proxy's CA fi
 | `SRC` | `~/.claude/projects` | Where `npm run ingest` reads transcripts |
 | `ANALYSIS_MODEL` | `claude-opus-5-5` | The analyser |
 | `LIMITS_PROBE_MODEL` | same as `ANALYSIS_MODEL` | The one-call plan usage check |
-| `CLAUDE_BIN` | `~/.local/bin/claude` | Path to the Claude Code CLI |
+| `CLAUDE_BIN` | `~/.local/bin/claude`, else `claude` on PATH, `/opt/homebrew/bin`, `/usr/local/bin` | Path to the Claude Code CLI |
 
 ## Database
 

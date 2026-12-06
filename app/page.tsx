@@ -4,6 +4,7 @@ import { SidebarTrigger } from "@/components/ui/sidebar"
 import { Badge } from "@/components/ui/badge"
 import { CalendarHeatmap, DailyChart, PunchCard } from "@/components/activity-charts"
 import { getActivity, getOverview } from "@/lib/queries"
+import { claudeBin } from "@/lib/claude-bin"
 
 const n = (v: number | null) => Math.round(v ?? 0).toLocaleString()
 const compact = (v: number) => Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 }).format(v)
@@ -116,6 +117,12 @@ export default async function Home() {
             {days.length ? `${date(days[0].day)} to ${date(days[days.length - 1].day)}, in ${zoneName(a.tz)}.` : "No conversations yet."}
           </p>
         </div>
+        {(!o.sessions || !claudeBin()) && (
+          <Link href="/setup" className="block rounded-xl border border-amber-600/40 bg-amber-500/5 p-4 text-sm hover:bg-amber-500/10">
+            <span className="font-medium">{o.sessions ? "Claude Code wasn't found, so analysis won't run." : "New here? Nothing is synced yet."}</span>{" "}
+            <span className="text-muted-foreground">Open Setup to check what&apos;s missing and see how Hindsight works →</span>
+          </Link>
+        )}
 
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
           {tiles.map((t) => (

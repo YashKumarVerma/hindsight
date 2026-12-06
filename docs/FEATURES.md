@@ -27,10 +27,12 @@ Your Claude Code history in Postgres, browsable and searchable, plus a "meta Cla
 | Runs anywhere | One `npm run ingest` creates the database and schema and loads your history; `npm run build && npm start` serves a self-contained build on 127.0.0.1:3100. No launchd, `psql` or bash needed | README first run | 2026-11-29 |
 | Your time zone, from your conversations | Day buckets and every time shown use the zone your own commands printed (`date`, `git log`), so it's right even when the server runs in UTC; dates and numbers follow your system locale | Dashboard footer "in India Standard Time" | 2026-11-29 |
 | Near-realtime sync | While a tab is visible, syncs every 5 minutes | Sidebar footer "Synced 2 min ago · auto" · [demo](http://hindsight.localhost:3100/demo#auto-sync) | 2026-11-26 |
+| Setup and walkthrough | `/setup` (`:setup`, sidebar): checks Node, the Claude Code CLI and its login (`claude auth status`, free), transcripts, skills and the database, each with the fix; then a 7-step tour of what Hindsight does and what costs money. The Dashboard links there when nothing is synced or Claude Code is missing | `/setup` · [demo](http://hindsight.localhost:3100/demo#setup) | 2026-12-06 |
 | Sync history | Every run with trigger (manual, cron, ui, auto), duration and new events | `/runs` · [demo](http://hindsight.localhost:3100/demo#sync-history) | 2026-11-24 |
 
 | Edge case | Handling | How to see it |
 |---|---|---|
+| Claude Code installed with Homebrew or npm | Found on PATH, then `/opt/homebrew/bin` and `/usr/local/bin`; `CLAUDE_BIN` still wins. Set to something that isn't a program, Setup says so | Setup, Claude Code CLI row |
 | Re-running ingest | Natural keys per line, tool call and API message: no duplicates, safe to re-run any time | Click Sync now twice; second run shows ~0 new events · [demo](http://hindsight.localhost:3100/demo#rerun-no-dupes) |
 | Forked or resumed sessions copy earlier history | Fork detected by file birth time; copied lines flagged `is_inherited` and left out of counts and analysis | Conversations with the fork icon in the list · [demo](http://hindsight.localhost:3100/demo#forked) |
 | New enum values in future Claude Code versions | Enums extended on the fly (`claude.sync_enum`) instead of failing | `\dT+ claude.*` |

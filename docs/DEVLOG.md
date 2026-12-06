@@ -13,6 +13,11 @@ A running gist of what we built, what we decided and why, and what's still open.
 - **Old rebuild summaries talk in first person** ("I made all four edits…"). The prompt is fixed for new ones; regenerating the five existing ones costs about $0.74.
 - About 100 conversations are still unanalysed (estimate about $7.40). Only run on request.
 
+## 2026-12-06
+
+- **Setup page** (`/setup`, `:setup`, last in the sidebar), for sharing Hindsight with teammates. Checks Node 23.6+, the Claude Code CLI (`--version`), its login (`claude auth status`, read locally, no usage spent), transcripts in `~/.claude/projects`, skills, and the database with its last sync; each failure says how to fix it, and Check again re-runs them. Below, a 7-step walkthrough from sync to Apply, with what spends plan usage. The Dashboard shows a link to it when nothing is synced yet or Claude Code isn't found. Checked both states (normal, and `CLAUDE_BIN=/nope`) in both themes and at 400px.
+- **Claude Code found wherever it's installed** (`lib/claude-bin.ts`, used by the analyser and backtests). Was `~/.local/bin/claude` only, so a Homebrew or npm install failed every analysis unless you set `CLAUDE_BIN`. Now: `CLAUDE_BIN`, `~/.local/bin`, PATH, then `/opt/homebrew/bin` and `/usr/local/bin`, which a server started outside a login shell may not have on PATH.
+
 ## 2026-12-02
 
 - **Backtest has its own page** (`/insights/proposals/<id>/backtest`; the proposal page's Backtest button shows the last result, e.g. "1 of 3 fixed"). You choose how many conversations to replay; each contributes one case, its most confident finding that can be replayed, falling through to its next finding when the best one can't. Was one case per moment, which let one long conversation fill every slot. The estimate re-runs as the number changes (a dry run: it reads the archive, no Claude calls) and shows how many conversations have findings. `--limit` became `--conversations`.

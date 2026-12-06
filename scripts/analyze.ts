@@ -12,13 +12,14 @@ import { homedir } from "node:os"
 import path from "node:path"
 import pg from "pg"
 import { databaseUrl, tryLock } from "../lib/local-db.ts"
+import { claudeBin } from "../lib/claude-bin.ts"
 import { bashSignature, sampleForTool } from "../lib/tool-signature.ts"
 import { normalise, resetDeadline, usageStopReason, type Settings } from "../lib/settings-schema.ts"
 
 // Set from Settings in main(); ANALYSIS_MODEL still wins for one-off runs.
 let MODEL = process.env.ANALYSIS_MODEL ?? "claude-opus-5-5"
 let SETTINGS: Settings = normalise(null)
-const CLAUDE = process.env.CLAUDE_BIN ?? path.join(homedir(), ".local/bin/claude")
+const CLAUDE = claudeBin() ?? "claude"
 const MAX_TRANSCRIPT_CHARS = 250_000
 
 const db = new pg.Pool({ connectionString: await databaseUrl(), max: 6 })

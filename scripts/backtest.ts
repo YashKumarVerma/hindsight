@@ -12,8 +12,9 @@ import path from "node:path"
 import { randomUUID } from "node:crypto"
 import pg from "pg"
 import { databaseUrl, HOME } from "../lib/local-db.ts"
+import { claudeBin } from "../lib/claude-bin.ts"
 
-const CLAUDE = process.env.CLAUDE_BIN ?? path.join(homedir(), ".local/bin/claude")
+const CLAUDE = claudeBin() ?? "claude"
 const PROJECTS = path.join(homedir(), ".claude/projects")
 // One file per replay session id while its session file exists; scripts/ingest.ts skips those ids. Holds the session file's path.
 const FORKS = path.join(HOME, "backtest-forks")

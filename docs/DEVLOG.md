@@ -15,6 +15,7 @@ A running gist of what we built, what we decided and why, and what's still open.
 
 ## 2026-12-06
 
+- **`npm start` copies the static files if they're missing.** A plain `next build` (not `npm run build`) skips `scripts/postbuild.mjs`, so the standalone server ran with every CSS, JS and font file 404ing and no scripts to spawn for sync or analysis. `npm start` now runs the copy first when `.next/standalone/.next/static` is absent. The server reads the static folder at startup, so copying while it runs isn't enough: restart it.
 - **Setup page** (`/setup`, `:setup`, last in the sidebar), for sharing Hindsight with teammates. Checks Node 23.6+, the Claude Code CLI (`--version`), its login (`claude auth status`, read locally, no usage spent), transcripts in `~/.claude/projects`, skills, and the database with its last sync; each failure says how to fix it, and Check again re-runs them. Below, a 7-step walkthrough from sync to Apply, with what spends plan usage. The Dashboard shows a link to it when nothing is synced yet or Claude Code isn't found. Checked both states (normal, and `CLAUDE_BIN=/nope`) in both themes and at 400px.
 - **Claude Code found wherever it's installed** (`lib/claude-bin.ts`, used by the analyser and backtests). Was `~/.local/bin/claude` only, so a Homebrew or npm install failed every analysis unless you set `CLAUDE_BIN`. Now: `CLAUDE_BIN`, `~/.local/bin`, PATH, then `/opt/homebrew/bin` and `/usr/local/bin`, which a server started outside a login shell may not have on PATH.
 

@@ -6,7 +6,7 @@
     "dev": "next dev -H 127.0.0.1 -p 3100",
     "build": "next build",
     "postbuild": "node scripts/postbuild.mjs",
-    "start": "HOSTNAME=127.0.0.1 PORT=${PORT:-3100} node .next/standalone/server.js",
+    "start": "([ -d .next/standalone/.next/static ] || node scripts/postbuild.mjs) && HOSTNAME=127.0.0.1 PORT=${PORT:-3100} node .next/standalone/server.js",
     "lint": "eslint",
     "ingest": "node scripts/ingest.ts",
     "backup": "node scripts/backup.ts backup",

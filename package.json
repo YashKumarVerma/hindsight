@@ -13,6 +13,7 @@
     "restore": "node scripts/backup.ts restore",
     "skills": "node scripts/skills.ts",
     "backtest": "node scripts/backtest.ts",
+    "package": "node scripts/package.mjs",
     "check": "tsc --noEmit -p . && eslint app components lib scripts proxy.ts instrumentation.ts && node scripts/check-tool-signature.ts && node scripts/check-timezone.ts && node scripts/check-skill-snapshots.ts"
   },
   "dependencies": {

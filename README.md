@@ -37,6 +37,12 @@ Light and dark mode follow the OS until you pick one with the toggle next to the
 ## First run
 
 ```bash
+npx hindsight-cc   # Node 23.6+; opens http://localhost:3100/setup when it's up
+```
+
+It unpacks the prebuilt app into `~/.hindsight/app/<version>` and runs it from there. From a clone instead:
+
+```bash
 npm install
 npm run build && npm start   # the first start creates the database and syncs ~/.claude/projects (about a minute)
 ```
@@ -49,6 +55,14 @@ Open http://localhost:3100 (or `hindsight.localhost:3100`; browsers resolve `*.l
 - **Times** are shown in your time zone, read from timestamps your own commands printed in your conversations (`date`, `git log`); with none, the system zone. Set `TZ` to override.
 
 Behind a TLS-intercepting proxy (Zscaler and the like), export the proxy's CA first: `NODE_EXTRA_CA_CERTS=/path/to/ca.pem`.
+
+## Publishing
+
+```bash
+npm version patch --no-git-tag-version   # each publish needs a new version
+npm run build && npm run package         # dist/: the standalone build, its node_modules as app/_modules, bin/hindsight.mjs
+npm publish dist
+```
 
 ## Configuration
 

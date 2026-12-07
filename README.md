@@ -8,10 +8,7 @@ Claude Code keeps every conversation on your machine. Hindsight reads them and s
 - **A fix for each skill**, as a diff of its `SKILL.md` you can accept, test against your past conversations, apply and undo.
 - **Work you repeat** across conversations that deserves its own skill or script.
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/proposal-dark.png">
-  <img alt="A proposed fix to a skill, with the conversations behind it" src="docs/screenshots/proposal.png">
-</picture>
+![A proposed fix to a skill, with the conversations behind it](docs/screenshots/proposal-dark.png)
 
 <sub>Screenshots use made-up data.</sub>
 
@@ -23,10 +20,7 @@ npx hindsight-cc
 
 It opens http://localhost:3100/setup, which checks that everything is in place and walks you through the app. The first sync takes about a minute.
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/setup-dark.png">
-  <img alt="Setup: checks with fixes, then a walkthrough" src="docs/screenshots/setup.png">
-</picture>
+![Setup: checks with fixes, then a walkthrough](docs/screenshots/setup.png)
 
 You need:
 
@@ -51,64 +45,43 @@ Hindsight analyses your conversations, collects findings per skill, and turns th
 
 Replays your past conversations at the moment the skill fell short, once with the current `SKILL.md` and once with the proposed one, and Claude judges whether the problem is fixed. Tools never run during a replay.
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/backtest-dark.png">
-  <img alt="Backtest results: fixed, not fixed or unclear, with both replies side by side" src="docs/screenshots/backtest.png">
-</picture>
+![Backtest results: fixed, not fixed or unclear, with both replies side by side](docs/screenshots/backtest-dark.png)
 
 ### Every conversation, readable
 
 Prompts, replies, tool calls, subagents and the skills Claude loaded, with Hindsight's analysis on top.
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/conversation-dark.png">
-  <img alt="A conversation with its analysis" src="docs/screenshots/conversation.png">
-</picture>
+![A conversation with its analysis](docs/screenshots/conversation.png)
 
 ### Search everything
 
 <kbd>⌘K</kbd> searches every conversation, grouped by conversation, and jumps to the exact message. Type `:` for commands (`:dark`, `:sync`, `:insights`…).
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/search-dark.png">
-  <img alt="Search results grouped by conversation" src="docs/screenshots/search.png">
-</picture>
+![Search results grouped by conversation](docs/screenshots/search-dark.png)
 
 ### Your skills at a glance
 
 Every skill in `~/.claude/skills`: how often it's used, when it was last used, open findings and pending fixes. Skills that are never used, or whose `SKILL.md` has no frontmatter (so Claude can't tell when to use it), stand out. Hindsight snapshots the folder before every change, and any snapshot can be restored.
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/skills-dark.png">
-  <img alt="Skills with usage, findings and fixes" src="docs/screenshots/skills.png">
-</picture>
+![Skills with usage, findings and fixes](docs/screenshots/skills.png)
 
 ### Find what to automate
 
 Every Bash command Claude ran, grouped into patterns and ranked by how many conversations repeat them and how often they fail. Pick one and Claude designs a script or skill for it.
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/tools-dark.png">
-  <img alt="Repeated commands ranked as tool candidates" src="docs/screenshots/tools.png">
-</picture>
+![Repeated commands ranked as tool candidates](docs/screenshots/tools-dark.png)
 
 ### Your year with Claude Code
 
 A heatmap of every day you used it, activity over time, when you work, and your projects, models, tools and skills.
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/dashboard-dark.png">
-  <img alt="Dashboard with heatmap and activity" src="docs/screenshots/dashboard.png">
-</picture>
+![Dashboard with heatmap and activity](docs/screenshots/dashboard.png)
 
 ### Know what analysis costs
 
 Your plan's 5-hour and weekly usage with a forecast, every analysis call with its tokens and cost, and what's left to analyse.
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/analysis-dark.png">
-  <img alt="Plan usage and analysis costs" src="docs/screenshots/analysis.png">
-</picture>
+![Plan usage and analysis costs](docs/screenshots/analysis-dark.png)
 
 ## Your data
 

@@ -8,7 +8,7 @@ Claude Code keeps every conversation on your machine. Hindsight reads them and s
 - **A fix for each skill**, as a diff of its `SKILL.md` you can accept, test against your past conversations, apply and undo.
 - **Work you repeat** across conversations that deserves its own skill or script.
 
-![A proposed fix to a skill, with the conversations behind it](https://raw.githubusercontent.com/YashKumarVerma/hindsight/main/docs/screenshots/proposal.png)
+![A proposed fix to a skill, with the conversations behind it](docs/screenshots/proposal.png)
 
 <sub>Screenshots use made-up data.</sub>
 
@@ -20,7 +20,7 @@ npx hindsight-cc
 
 It opens http://localhost:3100/setup, which checks that everything is in place and walks you through the app. The first sync takes about a minute.
 
-![Setup: checks with fixes, then a walkthrough](https://raw.githubusercontent.com/YashKumarVerma/hindsight/main/docs/screenshots/setup.png)
+![Setup: checks with fixes, then a walkthrough](docs/screenshots/setup.png)
 
 You need:
 
@@ -45,43 +45,43 @@ Hindsight analyses your conversations, collects findings per skill, and turns th
 
 Replays your past conversations at the moment the skill fell short, once with the current `SKILL.md` and once with the proposed one, and Claude judges whether the problem is fixed. Tools never run during a replay.
 
-![Backtest results: fixed, not fixed or unclear, with both replies side by side](https://raw.githubusercontent.com/YashKumarVerma/hindsight/main/docs/screenshots/backtest.png)
+![Backtest results: fixed, not fixed or unclear, with both replies side by side](docs/screenshots/backtest.png)
 
 ### Every conversation, readable
 
 Prompts, replies, tool calls, subagents and the skills Claude loaded, with Hindsight's analysis on top.
 
-![A conversation with its analysis](https://raw.githubusercontent.com/YashKumarVerma/hindsight/main/docs/screenshots/conversation.png)
+![A conversation with its analysis](docs/screenshots/conversation.png)
 
 ### Search everything
 
 <kbd>⌘K</kbd> searches every conversation, grouped by conversation, and jumps to the exact message. Type `:` for commands (`:dark`, `:sync`, `:insights`…).
 
-![Search results grouped by conversation](https://raw.githubusercontent.com/YashKumarVerma/hindsight/main/docs/screenshots/search.png)
+![Search results grouped by conversation](docs/screenshots/search.png)
 
 ### Your skills at a glance
 
 Every skill in `~/.claude/skills`: how often it's used, when it was last used, open findings and pending fixes. Skills that are never used, or whose `SKILL.md` has no frontmatter (so Claude can't tell when to use it), stand out. Hindsight snapshots the folder before every change, and any snapshot can be restored.
 
-![Skills with usage, findings and fixes](https://raw.githubusercontent.com/YashKumarVerma/hindsight/main/docs/screenshots/skills.png)
+![Skills with usage, findings and fixes](docs/screenshots/skills.png)
 
 ### Find what to automate
 
 Every Bash command Claude ran, grouped into patterns and ranked by how many conversations repeat them and how often they fail. Pick one and Claude designs a script or skill for it.
 
-![Repeated commands ranked as tool candidates](https://raw.githubusercontent.com/YashKumarVerma/hindsight/main/docs/screenshots/tools.png)
+![Repeated commands ranked as tool candidates](docs/screenshots/tools.png)
 
 ### Your year with Claude Code
 
 A heatmap of every day you used it, activity over time, when you work, and your projects, models, tools and skills.
 
-![Dashboard with heatmap and activity](https://raw.githubusercontent.com/YashKumarVerma/hindsight/main/docs/screenshots/dashboard.png)
+![Dashboard with heatmap and activity](docs/screenshots/dashboard.png)
 
 ### Know what analysis costs
 
 Your plan's 5-hour and weekly usage with a forecast, every analysis call with its tokens and cost, and what's left to analyse.
 
-![Plan usage and analysis costs](https://raw.githubusercontent.com/YashKumarVerma/hindsight/main/docs/screenshots/analysis.png)
+![Plan usage and analysis costs](docs/screenshots/analysis.png)
 
 ## Your data
 

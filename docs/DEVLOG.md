@@ -15,7 +15,7 @@ A running gist of what we built, what we decided and why, and what's still open.
 
 ## 2026-12-07
 
-- **README for people installing it.** Leads with what it finds, a screenshot of a proposed fix, `npx hindsight-cc`, then privacy and cost, a screenshot per feature, your data and configuration. Developer material (database, sync, analyser, backtest internals, publishing) moved to `docs/DEVELOPMENT.md`. Image links are absolute raw GitHub URLs so they also show on npmjs.com.
+- **README for people installing it.** Leads with what it finds, a screenshot of a proposed fix, `npx hindsight-cc`, then privacy and cost, a screenshot per feature, your data and configuration. Developer material (database, sync, analyser, backtest internals, publishing) moved to `docs/DEVELOPMENT.md`. Image links are relative: the GitHub repo is private, so raw GitHub URLs 404 for anyone else, and npmjs.com shows no images until the repo is public (or the screenshots ship in the package and are linked through a CDN like jsdelivr).
 - **Screenshots from made-up data** (`scripts/demo-data.ts`). The real history is full of work names and this repo is public, so `files` writes a fake user's 149 conversations over 110 days (five projects, eight skills, seven conversations where a skill fell short) and `seed` adds findings, four proposals in each state and a backtest. `seed` empties the analysis tables, so it refuses unless HOME is a folder `files` created. Shot at 1440×900, 2x, light theme; a stand-in `claude` in the demo home keeps the Setup page from showing the real home path.
 
 ## 2026-12-06

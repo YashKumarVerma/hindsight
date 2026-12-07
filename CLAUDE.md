@@ -11,6 +11,7 @@ Next.js app over a Postgres copy of Claude Code transcripts. It browses conversa
 - `scripts/analyze.ts`: the analyser (`sessions`, `synthesize`, `rebuild`, `limits`), run with plain `node`. `scripts/ingest.ts`: the sync (`npm run ingest`); both are spawned by the app with `process.execPath`.
 - `lib/background.ts` (started from `instrumentation.ts`): picks the time zone from your conversations and runs the nightly sync. `proxy.ts`: localhost-only Host and Origin checks.
 - `scripts/ui-check.mjs`: headless Chrome check (see the `ui-check` skill).
+- `scripts/demo-data.ts`: made-up history for README screenshots (`docs/screenshots`, steps in `docs/DEVELOPMENT.md`). Never screenshot a real history: this repo is public.
 - `db/`: `schema.sql` (applied on every ingest) and `ingest.sql` (staging tables into the archive; `scripts/ingest.ts` fills `:run_id` and `:'full'`).
 - `docs/DEVLOG.md`: running gist of what we built and decided. Add an entry with every change.
 - `docs/FEATURES.md`: features and edge cases handled, each with the screenshot to take and how to reproduce it. Source for release notes and promo; add a row with every feature or edge case. `/demo` (`lib/demo.ts`) shows live examples of each row from the local DB; add an entry with each row.

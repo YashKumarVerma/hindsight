@@ -13,6 +13,11 @@ A running gist of what we built, what we decided and why, and what's still open.
 - **Old rebuild summaries talk in first person** ("I made all four edits…"). The prompt is fixed for new ones; regenerating the five existing ones costs about $0.74.
 - About 100 conversations are still unanalysed (estimate about $7.40). Only run on request.
 
+## 2026-12-07
+
+- **README for people installing it.** Leads with what it finds, a screenshot of a proposed fix, `npx hindsight-cc`, then privacy and cost, a screenshot per feature, your data and configuration. Developer material (database, sync, analyser, backtest internals, publishing) moved to `docs/DEVELOPMENT.md`. Image links are absolute raw GitHub URLs so they also show on npmjs.com.
+- **Screenshots from made-up data** (`scripts/demo-data.ts`). The real history is full of work names and this repo is public, so `files` writes a fake user's 149 conversations over 110 days (five projects, eight skills, seven conversations where a skill fell short) and `seed` adds findings, four proposals in each state and a backtest. `seed` empties the analysis tables, so it refuses unless HOME is a folder `files` created. Shot at 1440×900, 2x, light theme; a stand-in `claude` in the demo home keeps the Setup page from showing the real home path.
+
 ## 2026-12-06
 
 - **`npx hindsight-cc`** (`npm run package` builds `dist/`, `bin/hindsight.mjs` is the CLI). Ships the standalone build with its traced node_modules, so npx installs one 14 MB package with no dependencies to resolve. Three things npm or Node get in the way of, each checked with `npx --package=<tarball>` in an empty folder with its own `HINDSIGHT_HOME`, `SRC` and ports (built-in database started, first sync ran, every page 200):
